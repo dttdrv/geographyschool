@@ -29,6 +29,7 @@ export interface Translation {
         about: string;
         developedBy: string;
         searchPlaceholder: string;
+        clearMeasurement: string;
     };
     search: {
         noResults: string;
@@ -54,17 +55,22 @@ export interface Translation {
         removeMarker: string;
         lat: string;
         lng: string;
+        copy: string;
     };
     view: {
         hideUI: string;
         showUI: string;
         fullscreen: string;
         exitFullscreen: string;
+        globe: string;
+        flat: string;
     };
     controls: {
         zoomIn: string;
         zoomOut: string;
         locateMe: string;
+        locateUnsupported: string;
+        locateFailed: string;
     };
 }
 
@@ -99,7 +105,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             language: 'Language',
             about: 'About',
             developedBy: 'Developed by',
-            searchPlaceholder: 'Search location...'
+            searchPlaceholder: 'Search location...',
+            clearMeasurement: 'Clear measurement'
         },
         search: {
             noResults: 'No locations found for',
@@ -124,18 +131,23 @@ export const translations: Record<SupportedLanguage, Translation> = {
             openInGoogleMaps: 'Open in Google Maps',
             removeMarker: 'Remove Marker',
             lat: 'Lat',
-            lng: 'Lng'
+            lng: 'Lng',
+            copy: 'Copy coordinates'
         },
         view: {
             hideUI: 'Hide UI',
             showUI: 'Show UI',
             fullscreen: 'Full Screen',
-            exitFullscreen: 'Exit Full Screen'
+            exitFullscreen: 'Exit Full Screen',
+            globe: 'Globe view',
+            flat: 'Flat map'
         },
         controls: {
             zoomIn: 'Zoom In',
             zoomOut: 'Zoom Out',
-            locateMe: 'Locate Me'
+            locateMe: 'Locate Me',
+            locateUnsupported: 'This browser cannot share your location.',
+            locateFailed: 'Could not get your location.'
         }
     },
     bg: {
@@ -167,7 +179,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             language: 'Език',
             about: 'За приложението',
             developedBy: 'Разработено от',
-            searchPlaceholder: 'Търсене на локация...'
+            searchPlaceholder: 'Търсене на локация...',
+            clearMeasurement: 'Изчисти измерването'
         },
         search: {
             noResults: 'Не са намерени локации за',
@@ -192,18 +205,23 @@ export const translations: Record<SupportedLanguage, Translation> = {
             openInGoogleMaps: 'Отвори в Google Maps',
             removeMarker: 'Премахни маркера',
             lat: 'Шир',
-            lng: 'Дълж'
+            lng: 'Дълж',
+            copy: 'Копирай координатите'
         },
         view: {
             hideUI: 'Скрий UI',
             showUI: 'Покажи UI',
             fullscreen: 'Пълен Екран',
-            exitFullscreen: 'Изход от Пълен Екран'
+            exitFullscreen: 'Изход от Пълен Екран',
+            globe: 'Глобус',
+            flat: 'Плоска карта'
         },
         controls: {
             zoomIn: 'Увеличи',
             zoomOut: 'Намали',
-            locateMe: 'Моята Локация'
+            locateMe: 'Моята Локация',
+            locateUnsupported: 'Този браузър не може да сподели местоположението ви.',
+            locateFailed: 'Местоположението ви не може да бъде определено.'
         }
     },
     it: {
@@ -235,7 +253,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             language: 'Lingua',
             about: 'Informazioni',
             developedBy: 'Sviluppato da',
-            searchPlaceholder: 'Cerca posizione...'
+            searchPlaceholder: 'Cerca posizione...',
+            clearMeasurement: 'Cancella misura'
         },
         search: {
             noResults: 'Nessuna posizione trovata per',
@@ -260,18 +279,23 @@ export const translations: Record<SupportedLanguage, Translation> = {
             openInGoogleMaps: 'Apri in Google Maps',
             removeMarker: 'Rimuovi Marcatore',
             lat: 'Lat',
-            lng: 'Lng'
+            lng: 'Lng',
+            copy: 'Copia coordinate'
         },
         view: {
             hideUI: 'Nascondi UI',
             showUI: 'Mostra UI',
             fullscreen: 'Schermo Intero',
-            exitFullscreen: 'Esci da Schermo Intero'
+            exitFullscreen: 'Esci da Schermo Intero',
+            globe: 'Globo',
+            flat: 'Mappa piana'
         },
         controls: {
             zoomIn: 'Ingrandisci',
             zoomOut: 'Riduci',
-            locateMe: 'La Mia Posizione'
+            locateMe: 'La Mia Posizione',
+            locateUnsupported: 'Questo browser non può condividere la tua posizione.',
+            locateFailed: 'Impossibile ottenere la tua posizione.'
         }
     }
 };

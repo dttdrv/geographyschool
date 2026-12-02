@@ -1,133 +1,77 @@
 @import './styles/theme.css';
 
 :root {
+  color-scheme: light;
   font-family: var(--font-family);
   line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: dark;
-  color: var(--color-text);
-  background-color: var(--color-background);
-
+  color: var(--ink);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: var(--color-accent);
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #fff;
-}
-
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
-  min-height: 100vh;
-  /* Use manipulation instead of none - allows scroll/pan but no pinch zoom */
+  overflow: hidden;
+  background: #0b1020;
+  /* allows scroll/pan but no pinch zoom of the page itself */
   touch-action: manipulation;
   overscroll-behavior: none;
-  overflow: hidden;
-  background-color: var(--color-background);
-  color: var(--color-text);
-  /* Prevent double-tap zoom on iOS */
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+.App {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
 }
 
-/* Global button styles - EXCLUDING specific UI components */
-button:not(.zoom-btn):not(.dock-btn):not(.dropdown-trigger):not(.close-panel-btn):not(.measurement-close-btn) {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: var(--color-secondary);
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
   cursor: pointer;
-  transition: border-color 0.25s;
 }
 
-button:hover:not(.zoom-btn):not(.dock-btn):not(.dropdown-trigger):not(.close-panel-btn):not(.measurement-close-btn) {
-  border-color: var(--color-accent);
+/* keyboard users get a ring; mouse and touch do not */
+:focus {
+  outline: none;
 }
 
-button:focus:not(.zoom-btn),
-button:focus-visible:not(.zoom-btn) {
-  outline: 2px solid rgba(59, 130, 246, 0.5);
+:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* FORCE no outline on zoom buttons - global override */
-.zoom-btn,
-.zoom-btn:focus,
-.zoom-btn:focus-visible,
-.zoom-btn:active,
-button.zoom-btn:focus,
-button.zoom-btn:focus-visible {
-  outline: none !important;
-  outline-offset: 0 !important;
-}
-
-/* Light mode overrides */
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-
-  a:hover {
-    color: #747bff;
-  }
-
-  button:not(.zoom-btn):not(.dock-btn):not(.dropdown-trigger):not(.close-panel-btn):not(.measurement-close-btn) {
-    background-color: #f9f9f9;
-  }
-}
-
-/* ==============================================
-   ICON HOVER COLORS
-   Blue for regular icons, red for X buttons
-   ============================================== */
-
-/* Search icon wrapper - centered and blue hover */
-.search-icon-wrapper {
+.icon-swap {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.2s ease;
-  color: #9CA3AF;
 }
 
-.search-icon-wrapper:hover {
-  color: #3B82F6;
+.spin {
+  animation: spin 0.7s linear infinite;
 }
 
-/* X button red hover - search bar and language pill */
-.search-icon-wrapper:has(svg[data-lucide="x"]):hover,
-.search-icon-wrapper:hover svg[class*="lucide-x"] {
-  color: #EF4444 !important;
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
 }
 
-/* Language pill icon hover */
-.lang-pill:hover {
-  color: #3B82F6;
-}
-
-/* Hide scrollbar for search results (Chrome/Safari) */
-.search-results-container::-webkit-scrollbar {
-  display: none;
+/* reduced motion: state changes still happen, they just do not travel */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

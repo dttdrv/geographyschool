@@ -1,65 +1,47 @@
-import React from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Plus, Minus, Navigation } from 'lucide-react';
 import { motion } from 'framer-motion';
-import './ZoomControl.css';
-import { springs, variants } from '../../utils/animations';
+import { stagger } from '../../utils/animations';
 import type { Translation } from '../../utils/translations';
 
 interface ZoomControlProps {
     onZoomIn: () => void;
     onZoomOut: () => void;
-    onLocateMe?: () => void;
-    translations?: Translation;
+    onLocateMe: () => Promise<void>;
+    translations: Translation;
+    /** shares the capsule with "locate me" */
+    children: ReactNode;
 }
 
-/**
- * ZoomControl - Rounded pill buttons for map interaction
- * Order from top to bottom: Zoom+, Zoom-, Locate
- */
-const ZoomControl: React.FC<ZoomControlProps> = ({ onZoomIn, onZoomOut, onLocateMe, translations }) => {
-    const t = translations?.controls || { zoomIn: 'Zoom In', zoomOut: 'Zoom Out', locateMe: 'Locate Me' };
+/** two capsules, top to bottom: zoom in and out; locate and whatever is passed in */
+const ZoomControl = ({ onZoomIn, onZoomOut, onLocateMe, translations, children }: ZoomControlProps) => {
+    const [locating, setLocating] = useState(false);
+    const t = translations.controls;
+
+    const locate = () => {
+        if (locating) return;
+        setLocating(true);
+        void onLocateMe().finally(() => setLocating(false));
+    };
 
     return (
-        <div className="zoom-control-container" role="group" aria-label="Map zoom controls">
-            <motion.button
-                className="zoom-btn"
-                onClick={onZoomIn}
-                whileTap={variants.popOut.tap}
-                whileHover={variants.popOut.hover}
-                transition={springs.soft}
-                title={t.zoomIn}
-                aria-label={t.zoomIn}
-            >
-                <Plus size={22} />
-            </motion.button>
-
-            <motion.button
-                className="zoom-btn"
-                onClick={onZoomOut}
-                whileTap={variants.popOut.tap}
-                whileHover={variants.popOut.hover}
-                transition={springs.soft}
-                title={t.zoomOut}
-                aria-label={t.zoomOut}
-            >
-                <Minus size={22} />
-            </motion.button>
-
-            {onLocateMe && (
-                <motion.button
-                    className="zoom-btn"
-                    onClick={onLocateMe}
-                    whileTap={variants.popOut.tap}
-                    whileHover={variants.popOut.hover}
-                    transition={springs.soft}
-                    title={t.locateMe}
-                    aria-label={t.locateMe}
-                >
+        <>
+            <motion.div variants={stagger.child} className="control-group glass">
+                <button className="zoom-btn" onClick={onZoomIn} title={t.zoomIn} aria-label={t.zoomIn}>
+                    <Plus size={22} />
+                </button>
+                <button className="zoom-btn" onClick={onZoomOut} title={t.zoomOut} aria-label={t.zoomOut}>
+                    <Minus size={22} />
+                </button>
+            </motion.div>
+            <motion.div variants={stagger.child} className="control-group glass">
+                <button className={`zoom-btn ${locating ? 'locating' : ''}`} onClick={locate} title={t.locateMe} aria-label={t.locateMe} aria-busy={locating}>
                     <Navigation size={22} />
-                </motion.button>
-            )}
-        </div>
+                </button>
+                {children}
+            </motion.div>
+        </>
     );
 };
 
-export default ZoomControl;
+export default memo(ZoomControl);

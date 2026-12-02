@@ -1,263 +1,230 @@
-/* ==============================================
-   LAYER MENU - RECTIFICATION BLUEPRINT
-   Vertical alignment, Spacing, Contrast
-   ============================================== */
-
 .layer-menu-container {
     display: flex;
     flex-direction: column;
     gap: 16px;
 }
 
-/* ==============================================
-   SEGMENTED CONTROL (Political | Satellite)
-   ============================================== */
-.zone-a-selector {
-    margin-bottom: 8px;
-}
-
+/* ---------- Political | Satellite ---------- */
 .segmented-control {
     display: flex;
-    background: #F3F4F6;
-    /* Track: Light Grey */
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
-    border-radius: 9999px;
-    padding: 4px;
     height: 52px;
+    padding: 4px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--track);
+    /* a sideways drag moves the thumb, it does not scroll the panel */
+    touch-action: pan-y;
+}
+
+.segment-track {
     position: relative;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    display: flex;
+    flex: 1;
+    height: 100%;
 }
 
 .segment-item {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 500;
-    font-size: 14px;
-    color: #6B7280;
-    /* Inactive Text */
-    cursor: pointer;
     position: relative;
-    z-index: 1;
-    transition: color 0.2s ease,
-        transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    border-radius: 9999px;
-    user-select: none;
+    flex: 1;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-soft);
+    transition: color 0.2s ease;
 }
 
-.segment-item:hover {
-    transform: scale(1.005);
+.segment-item[aria-selected='true'] {
+    color: var(--ink);
 }
 
-.segment-item.active {
-    color: #111827;
-    /* Active Text */
-}
-
-/* Sliding White Pill */
 .active-pill-bg {
     position: absolute;
-    inset: 4px;
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    border-radius: 9999px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    z-index: 0;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 16, 32, 0.08), 0 4px 12px -2px rgba(15, 16, 32, 0.16);
+    transition: scale 0.25s var(--ease-spring);
 }
 
-.segment-label {
-    position: relative;
-    z-index: 2;
+/* the thumb grows a little under the finger */
+.segmented-control:active .active-pill-bg {
+    scale: 1.04;
 }
 
-/* Divider */
 .glass-divider {
     height: 1px;
-    background: #E5E7EB;
-    margin: 8px 0;
+    background: var(--hairline);
 }
 
-/* ==============================================
-   TOGGLE ROWS - 56px, Centered
-   ============================================== */
+/* ---------- switches ---------- */
 .zone-b-layers {
     display: flex;
     flex-direction: column;
-    gap: 0;
 }
 
 .toggle-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    /* CENTERED VERTICALLY */
+    justify-content: space-between;
     height: 56px;
-    /* TOUCH TARGET FIX */
     padding: 0 16px;
     border-radius: 16px;
-    cursor: pointer;
-    transition: background 0.15s ease,
-        transform 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-        box-shadow 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    user-select: none;
-}
-
-.toggle-row:hover {
-    background: #F3F4F6;
-    transform: scale(1.005);
+    text-align: left;
+    touch-action: pan-y;
+    transition: background-color 0.15s ease;
 }
 
 .toggle-row:active {
-    background: #E5E7EB;
+    background: var(--track);
 }
 
 .toggle-label {
     font-size: 15px;
     font-weight: 500;
-    color: #111827;
 }
 
-/* ==============================================
-   iOS TOGGLE SWITCH - 52x32px
-   ============================================== */
-.toggle-switch-container {
+.toggle-switch {
+    flex-shrink: 0;
     width: 52px;
     height: 32px;
-    background: #E5E7EB;
-    /* Track Off */
-    border-radius: 9999px;
-    position: relative;
-    flex-shrink: 0;
-    transition: background 0.25s ease;
-}
-
-.toggle-switch-container.on {
-    background: #3B82F6;
-    /* Blue On */
+    padding: 2px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--track-strong);
+    transition: background-color 0.2s ease;
 }
 
 .toggle-handle {
-    position: absolute;
-    top: 2px;
-    left: 2px;
+    display: block;
     width: 28px;
     height: 28px;
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    border-radius: 50%;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 16, 32, 0.1), 0 3px 8px rgba(15, 16, 32, 0.18);
+    transition: translate 0.32s var(--ease-spring), width 0.2s var(--ease-out);
 }
 
-.toggle-switch-container.on .toggle-handle {
-    left: auto;
-    right: 2px;
+[aria-checked='true'] > .toggle-switch {
+    background: var(--accent);
 }
 
-/* ==============================================
-   DROPDOWN (Country Selector)
-   ============================================== */
-.dropdown-section {
-    margin-top: 8px;
+[aria-checked='true'] .toggle-handle {
+    translate: 20px 0;
 }
 
+/* the handle stretches towards where it will go while held, like a physical switch */
+.toggle-row:active .toggle-handle {
+    width: 34px;
+}
+
+.toggle-row[aria-checked='true']:active .toggle-handle {
+    translate: 14px 0;
+}
+
+/* ---------- administrative regions ---------- */
 .section-label {
     display: block;
+    margin-bottom: 10px;
+    padding-left: 16px;
     font-size: 12px;
     font-weight: 700;
-    color: #6B7280;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 12px;
-    padding-left: 4px;
+    color: var(--ink-soft);
 }
 
 .custom-dropdown {
     position: relative;
+    height: 52px;
+}
+
+/* the trigger at the bottom, the list growing above it, one surface; it rises over the switches */
+.dropdown-surface {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    background: var(--track);
+    z-index: 100;
+    transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dropdown-surface.is-open {
+    background: #fff;
+    box-shadow: var(--shadow-floating);
 }
 
 .dropdown-trigger {
-    width: 100%;
+    flex-shrink: 0;
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    width: 100%;
     height: 52px;
     padding: 0 16px;
-    background: #F3F4F6;
-    border: none;
-    border-radius: 9999px;
-    cursor: pointer;
-    font-family: var(--font-family);
     font-size: 14px;
     font-weight: 500;
-    color: #111827;
-    transition: background 0.15s ease;
-    outline: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    transition: scale 0.35s var(--ease-spring);
 }
 
-.dropdown-trigger:hover {
-    background: #E5E7EB;
+.dropdown-surface.is-open .dropdown-trigger {
+    border-top: 1px solid var(--hairline);
 }
 
-/* Dropdown Menu - NO VISIBLE SCROLLBAR */
+.dropdown-trigger:active {
+    scale: 1.02;
+    transition-duration: 0.15s;
+}
+
+.dropdown-chevron {
+    transition: rotate 0.25s var(--ease-out);
+}
+
+[aria-expanded='true'] > .dropdown-chevron {
+    rotate: 180deg;
+}
+
 .dropdown-menu-list {
-    position: absolute;
-    bottom: calc(100% + 8px);
-    left: 0;
-    right: 0;
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    border-radius: 32px;
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.18);
-    max-height: 260px;
-    overflow-y: scroll;
-    scrollbar-width: none;
-    /* Firefox */
-    -ms-overflow-style: none;
-    /* IE/Edge */
-    padding: 8px;
-    z-index: 100;
-    transform-origin: bottom center;
-}
-
-.dropdown-menu-list::-webkit-scrollbar {
-    display: none;
-    /* Chrome/Safari */
+    flex: 1;
+    min-height: 0;
+    padding: 8px 4px 6px 8px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(22, 21, 28, 0.22) transparent;
 }
 
 .dropdown-item {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    height: 48px;
+    justify-content: space-between;
+    width: 100%;
+    height: 44px;
     padding: 0 14px;
-    border-radius: 9999px;
+    border-radius: 999px;
     font-size: 14px;
     font-weight: 500;
-    color: #111827;
-    cursor: pointer;
-    transition: background 0.15s ease,
-        transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    text-align: left;
+    transition: background-color 0.12s ease;
 }
 
-.dropdown-item:hover {
-    background: #F3F4F6;
-    transform: scale(1.005);
+.dropdown-item[aria-selected='true'] {
+    color: #fff;
+    background: var(--accent);
 }
 
-.dropdown-item.selected {
-    background: #3B82F6;
-    color: #FFFFFF;
-}
+@media (hover: hover) and (pointer: fine) {
+    .toggle-row:hover,
+    .dropdown-item:not([aria-selected='true']):hover {
+        background: var(--track);
+    }
 
-.dropdown-separator {
-    height: 1px;
-    background: #E5E7EB;
-    margin: 4px 0;
+    .dropdown-surface:not(.is-open):hover {
+        background: var(--track-strong);
+    }
 }

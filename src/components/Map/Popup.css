@@ -1,207 +1,259 @@
-.maplibregl-popup-content {
-    background: transparent !important;
-    padding: 0 !important;
-    border-radius: 32px !important;
-    box-shadow: none !important;
-    /* Prevent zoom/scroll on the popup itself */
+/* marker popup: MapLibre's own box is made invisible and ours is drawn inside it.
+   The extra class outranks MapLibre's stylesheet, which loads after this one. */
+.map-container .maplibregl-popup-content {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    /* prevent zoom/scroll on the popup itself */
     touch-action: none;
 }
 
-.maplibregl-popup-tip {
-    border-top-color: #FFFFFF !important;
-    margin-top: -4px;
+.map-container .maplibregl-popup-tip {
+    display: none;
 }
 
-/* Glass Content Wrapper */
 .glass-popup-content {
-    background: var(--surface-glass-ultra);
-    backdrop-filter: var(--blur-ultra);
-    -webkit-backdrop-filter: var(--blur-ultra);
-    border-radius: 32px;
-    padding: 16px;
-    box-shadow:
-        0 4px 6px -1px rgba(0, 0, 0, 0.1),
-        0 2px 4px -1px rgba(0, 0, 0, 0.06),
-        0 20px 25px -5px rgba(0, 0, 0, 0.1),
-        0 8px 10px -6px rgba(0, 0, 0, 0.1);
-    min-width: 240px;
-    font-family: 'Inter', sans-serif;
-    animation: popupFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    transform-origin: bottom center;
+    position: relative;
+    width: 268px;
+    padding: 8px;
+    box-sizing: border-box;
+    border-radius: 26px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge), var(--shadow-floating);
+    font-family: var(--font-family);
+    color: var(--ink);
+    /* grows out of the pin's head, which sits just below the card's tail */
+    transform-origin: 50% calc(100% + 30px);
+    animation: popup-in 0.55s var(--ease-spring) both;
 }
 
-@keyframes popupFadeIn {
-    0% {
-        opacity: 0;
-        transform: scale(0.9) translateY(10px);
-    }
-
-    100% {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-    }
-}
-
-/* Fade-out Animation (reversed fade-in) */
-@keyframes popupFadeOut {
-    0% {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-    }
-
-    100% {
-        opacity: 0;
-        transform: scale(0.9) translateY(10px);
-    }
+/* a new pin first falls and lands, then its card opens */
+.glass-popup-content.is-new {
+    animation-delay: 0.32s;
 }
 
 .glass-popup-content.popup-closing {
-    animation: popupFadeOut 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+    animation: popup-out 0.18s ease both;
 }
 
-/* Header Section */
-.popup-header {
+@keyframes popup-in {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.3);
+    }
+
+    40% {
+        opacity: 1;
+    }
+}
+
+@keyframes popup-out {
+    to {
+        opacity: 0;
+        transform: translateY(16px) scale(0.6);
+    }
+}
+
+/* the parts follow the card one after another */
+.glass-popup-content > * {
+    animation: popup-part 0.45s var(--ease-out) both;
+    animation-delay: 0.12s;
+}
+
+.glass-popup-content > :nth-child(2) {
+    animation-delay: 0.18s;
+}
+
+.glass-popup-content > :nth-child(3) {
+    animation-delay: 0.24s;
+}
+
+.glass-popup-content.is-new > * {
+    animation-delay: 0.44s;
+}
+
+.glass-popup-content.is-new > :nth-child(2) {
+    animation-delay: 0.5s;
+}
+
+.glass-popup-content.is-new > :nth-child(3) {
+    animation-delay: 0.56s;
+}
+
+@keyframes popup-part {
+    from {
+        opacity: 0;
+        translate: 0 10px;
+    }
+}
+
+/* points down at the pin */
+.glass-popup-content::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 3px;
+    rotate: 45deg;
+    background: rgba(255, 255, 255, 0.72);
+}
+
+.popup-preview {
+    position: relative;
+    height: 140px;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #2b3a2f;
+}
+
+/* the photo comes down from above, like the camera landing */
+.popup-photo {
+    position: absolute;
+    inset: 0;
+    animation: photo-in 0.9s var(--ease-out) both;
+    animation-delay: inherit;
+}
+
+@keyframes photo-in {
+    from {
+        scale: 1.35;
+    }
+}
+
+.popup-photo img {
+    position: absolute;
+    width: 128px;
+    height: 128px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+.popup-photo img.is-loaded {
+    opacity: 1;
+}
+
+/* the exact point, in the middle of the photo */
+.popup-spot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35), 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* the name sits on the photo, on a shade that makes any photo dark enough for white text */
+.popup-title {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 28px 14px 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(transparent, rgba(8, 10, 20, 0.75));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.popup-coords {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
-}
-
-.popup-tag-dot {
-    width: 8px;
-    height: 8px;
-    background: #EF4444;
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
-}
-
-.popup-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: #111827;
-}
-
-/* Image Preview */
-.popup-preview {
-    margin-bottom: 12px;
-    border-radius: 16px;
-    overflow: hidden;
-    height: 100px;
-    background: #F3F4F6;
-    position: relative;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
-}
-
-.popup-preview img {
+    justify-content: space-between;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.3s ease;
+    height: 40px;
+    margin: 8px 0;
+    padding: 0 12px 0 14px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--track);
+    font: 500 12.5px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    transition: background-color 0.15s ease, color 0.15s ease, scale 0.35s var(--ease-spring);
 }
 
-.popup-preview:hover img {
-    transform: scale(1.05);
-}
-
-.popup-source-badge {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
-    color: white;
-    font-size: 10px;
-    padding: 4px 8px;
-    text-align: center;
-    font-weight: 500;
-}
-
-/* Coordinates Box */
-.popup-coords {
-    background: #F9FAFB;
-    padding: 10px;
-    border-radius: 12px;
-    margin-bottom: 12px;
-    font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-    font-size: 11px;
-    color: #4B5563;
-    border: 1px solid #F3F4F6;
+.popup-coords-icon {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    color: var(--ink-soft);
 }
 
-/* Action Buttons - M3 Expressive Style */
+.popup-coords.is-copied,
+.popup-coords.is-copied .popup-coords-icon {
+    color: #15803d;
+}
+
+.popup-coords.is-copied .popup-coords-icon {
+    animation: copied 0.35s var(--ease-spring);
+}
+
+@keyframes copied {
+    from {
+        scale: 0.4;
+        rotate: -30deg;
+    }
+}
+
 .popup-actions {
     display: flex;
-    flex-direction: column;
     gap: 8px;
 }
 
-.popup-btn-primary {
+.popup-btn-primary,
+.popup-btn-danger {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    background: #3B82F6;
-    color: white !important;
-    text-decoration: none;
-    padding: 0 16px;
-    height: 52px;
-    border-radius: 9999px;
+    gap: 8px;
+    height: 44px;
+    box-sizing: border-box;
+    border-radius: 14px;
     font-size: 14px;
     font-weight: 500;
-    transition: all 0.2s ease;
-    border: none;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease, scale 0.35s var(--ease-spring);
 }
 
-.popup-btn-primary span,
-.popup-btn-primary svg {
-    color: white !important;
+.popup-btn-primary {
+    flex: 1;
+    color: #fff;
+    background: var(--accent);
 }
 
-.popup-btn-primary:hover {
-    background: #2563EB;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
-    color: white !important;
+.popup-btn-danger {
+    width: 44px;
+    flex-shrink: 0;
+    color: var(--danger);
+    background: rgba(229, 72, 77, 0.12);
 }
 
-.popup-btn-primary:hover span,
-.popup-btn-primary:hover svg {
-    color: white !important;
+.popup-coords:active,
+.popup-btn-primary:active,
+.popup-btn-danger:active {
+    scale: 1.05;
+    transition-duration: 0.15s;
 }
 
-.popup-btn-danger,
-.glass-popup-content .popup-btn-danger,
-.popup-actions .popup-btn-danger,
-button.popup-btn-danger,
-#remove-marker-btn {
-    background: #EF4444 !important;
-    background-color: #EF4444 !important;
-    color: white !important;
-    border: none !important;
-    padding: 0 16px !important;
-    height: 48px !important;
-    border-radius: 9999px !important;
-    cursor: pointer !important;
-    width: 100% !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
-    transition: all 0.2s !important;
-    margin-top: 4px !important;
-    opacity: 1 !important;
-}
+@media (hover: hover) and (pointer: fine) {
+    .popup-coords:hover {
+        background: var(--track-strong);
+    }
 
-.popup-btn-danger:hover,
-.glass-popup-content .popup-btn-danger:hover,
-#remove-marker-btn:hover {
-    background: #DC2626 !important;
-    background-color: #DC2626 !important;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.3);
-    color: white !important;
+    .popup-btn-primary:hover {
+        background: #1d4ed8;
+    }
+
+    .popup-btn-danger:hover {
+        color: #fff;
+        background: var(--danger);
+    }
 }

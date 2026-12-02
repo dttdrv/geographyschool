@@ -4,19 +4,7 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          animation: ['framer-motion'],
-          icons: ['lucide-react'],
-          maplibre: ['maplibre-gl', '@mapbox/mapbox-gl-draw'],
-          turf: ['@turf/turf'],
-          flexsearch: ['flexsearch'],
-        },
-      },
-    },
-    chunkSizeWarningLimit: 1000,
-  },
+  // maplibre-gl 6 is ES2022, and its worker is an ES module
+  build: { target: 'es2022' },
+  worker: { format: 'es' },
 })

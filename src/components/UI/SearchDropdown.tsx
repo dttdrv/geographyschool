@@ -1,251 +1,110 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Flag, Building2, Mountain, Loader2, Home, TreePine } from 'lucide-react';
+import { MapPin, Flag, Building2, Mountain, Home, TreePine, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { springs } from '../../utils/animations';
 import type { SearchResult } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
 interface SearchDropdownProps {
     results: SearchResult[];
-    isLoading: boolean;
+    /** 'loading' before the index exists, 'empty' once a search came back with nothing */
+    status: 'loading' | 'empty' | 'results';
     isVisible: boolean;
+    /** reports the height of what is shown, which the bar grows to */
+    onHeight: (height: number) => void;
     selectedIndex: number;
     onSelect: (result: SearchResult) => void;
     onHover: (index: number) => void;
     highlightText: string;
+    language: string;
     translations: Translation;
 }
 
-// Icon mapping for result types
-const TypeIcon: React.FC<{ type: SearchResult['type']; size?: number }> = ({ type, size = 16 }) => {
-    switch (type) {
-        case 'country': return <Flag size={size} />;
-        case 'capital': return <Building2 size={size} />;
-        case 'city': return <MapPin size={size} />;
-        case 'town': return <Home size={size} />;
-        case 'village': return <TreePine size={size} />;
-        case 'landmark': return <Mountain size={size} />;
-        default: return <MapPin size={size} />;
-    }
+const TYPES: Record<SearchResult['type'], { icon: LucideIcon; color: string }> = {
+    country: { icon: Flag, color: '#059669' },
+    capital: { icon: Building2, color: '#7c3aed' },
+    city: { icon: MapPin, color: '#2563eb' },
+    town: { icon: Home, color: '#0891b2' },
+    village: { icon: TreePine, color: '#4d7c0f' },
+    landmark: { icon: Mountain, color: '#b45309' }
 };
 
-// Highlight matching text in result name
-const HighlightedText: React.FC<{ text: string; highlight: string }> = ({ text, highlight }) => {
-    const trimmed = highlight.trim();
-    if (!trimmed) return <>{text}</>;
-
-    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const splitRegex = new RegExp(`(${escaped})`, 'gi');
-    const parts = text.split(splitRegex);
-    const lowerTarget = trimmed.toLowerCase();
-
-    return (
-        <>
-            {parts.map((part, i) =>
-                part.toLowerCase() === lowerTarget ? (
-                    <span key={i} style={{ color: '#3B82F6', fontWeight: 600 }}>{part}</span>
-                ) : (
-                    <span key={i}>{part}</span>
-                )
-            )}
-        </>
-    );
+const Highlighted = ({ text, highlight }: { text: string; highlight: string }) => {
+    const at = highlight ? text.toLowerCase().indexOf(highlight.toLowerCase()) : -1;
+    if (at < 0) return <>{text}</>;
+    return <>{text.slice(0, at)}<mark>{text.slice(at, at + highlight.length)}</mark>{text.slice(at + highlight.length)}</>;
 };
 
-// Type label colors
-const typeColors: Record<SearchResult['type'], string> = {
-    country: '#10B981',  // green
-    capital: '#8B5CF6',  // purple
-    city: '#3B82F6',     // blue
-    town: '#06B6D4',     // cyan
-    village: '#84CC16',  // lime
-    landmark: '#F59E0B', // amber
-};
+const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, onSelect, onHover, highlightText, language, translations }: SearchDropdownProps) => {
+    const list = useRef<HTMLDivElement>(null);
+    const regionNames = useMemo(() => new Intl.DisplayNames(language, { type: 'region' }), [language]);
 
-const SearchDropdown: React.FC<SearchDropdownProps> = ({
-    results,
-    isLoading,
-    isVisible,
-    selectedIndex,
-    onSelect,
-    onHover,
-    highlightText,
-    translations
-}) => {
-    const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
-
-    // Translated type labels
-    const typeLabels: Record<SearchResult['type'], string> = {
-        country: translations.search.country,
-        capital: translations.search.capital,
-        city: translations.search.city,
-        town: translations.search.town,
-        village: translations.search.village,
-        landmark: translations.search.landmark
+    // the bar follows the height of what is in it, so results arriving or leaving resize it smoothly
+    const observer = useRef<ResizeObserver | null>(null);
+    const measure = (body: HTMLDivElement | null) => {
+        observer.current?.disconnect();
+        if (!body) return;
+        observer.current = new ResizeObserver(() => onHeight(body.offsetHeight));
+        observer.current.observe(body);
     };
 
-    // Auto-scroll to selected item
     useEffect(() => {
-        if (selectedIndex >= 0 && itemRefs.current[selectedIndex]) {
-            itemRefs.current[selectedIndex]?.scrollIntoView({
-                block: 'nearest',
-                behavior: 'smooth'
-            });
-        }
+        list.current?.children[selectedIndex]?.scrollIntoView({ block: 'nearest' });
     }, [selectedIndex]);
-
-    const itemCount = results.length;
 
     return (
         <AnimatePresence>
             {isVisible && (
                 <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-                    style={{
-                        position: 'absolute',
-                        top: 56,
-                        left: 0,
-                        right: 0,
-                        background: 'var(--surface-glass-ultra)',
-                        backdropFilter: 'var(--blur-ultra)',
-                        WebkitBackdropFilter: 'var(--blur-ultra)',
-                        borderRadius: 24,
-                        boxShadow: '0 16px 48px -12px rgba(0,0,0,0.18)',
-                        overflow: 'hidden',
-                        zIndex: 200
-                    }}
+                    className="search-dropdown"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                    transition={{ duration: 0.15 }}
+                    // keeps focus in the input while a result is clicked
+                    onMouseDown={event => event.preventDefault()}
                 >
-                    {/* Loading state */}
-                    {isLoading && (
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 8,
-                            padding: 16,
-                            color: '#6B7280',
-                            fontSize: 14
-                        }}>
-                            <motion.div
-                                animate={{ rotate: 360 }}
-                                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                            >
-                                <Loader2 size={18} />
-                            </motion.div>
-                            {translations.search.loading}
-                        </div>
+                    <div ref={measure}>
+                    {status === 'loading' && (
+                        <div className="search-message"><LoaderCircle size={18} className="spin" />{translations.search.loading}</div>
                     )}
-
-                    {/* Results list - scrollable but hidden scrollbar */}
-                    {!isLoading && itemCount > 0 && (
-                        <div
-                            style={{
-                                padding: '12px 0',
-                                maxHeight: 280,
-                                overflowY: 'auto',
-                                overflowX: 'hidden',
-                                scrollbarWidth: 'none',  // Firefox
-                                msOverflowStyle: 'none', // IE/Edge
-                            }}
-                            className="search-results-container"
-                        >
+                    {status === 'empty' && (
+                        <div className="search-message">{translations.search.noResults} “{highlightText}”</div>
+                    )}
+                    {status === 'results' && (
+                        <div ref={list} className="search-results" role="listbox">
                             {results.map((result, index) => {
-                                const isSelected = index === selectedIndex;
+                                const { icon: Icon, color } = TYPES[result.type];
+                                const typeLabel = translations.search[result.type];
+                                const name = (language === 'bg' ? result.nameBg : language === 'it' ? result.nameIt : undefined) ?? result.name;
+                                const country = result.countryCode ? regionNames.of(result.countryCode) : undefined;
                                 return (
-                                    <div
+                                    <motion.div
                                         key={result.id}
-                                        ref={el => { itemRefs.current[index] = el; }}
-                                        style={{
-                                            padding: '0 8px',
-                                            boxSizing: 'border-box'
-                                        }}
+                                        role="option"
+                                        aria-selected={index === selectedIndex}
+                                        className="search-result"
+                                        style={{ '--type-color': color } as React.CSSProperties}
+                                        initial={{ opacity: 0, x: -10 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        transition={{ ...springs.snappy, delay: Math.min(index, 6) * 0.03 }}
                                         onMouseEnter={() => onHover(index)}
                                         onClick={() => onSelect(result)}
                                     >
-                                        <div
-                                            style={{
-                                                height: 48,
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 12,
-                                                padding: '0 12px',
-                                                borderRadius: 12,
-                                                cursor: 'pointer',
-                                                background: isSelected ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                                                transition: 'background 0.15s ease'
-                                            }}
-                                        >
-                                            {/* Icon - Circular */}
-                                            <div style={{
-                                                width: 32,
-                                                height: 32,
-                                                borderRadius: '50%',
-                                                background: `${typeColors[result.type]}15`,
-                                                color: typeColors[result.type],
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                flexShrink: 0
-                                            }}>
-                                                <TypeIcon type={result.type} />
-                                            </div>
-
-                                            {/* Content */}
-                                            <div style={{ flex: 1, minWidth: 0 }}>
-                                                <div style={{
-                                                    fontSize: 14,
-                                                    fontWeight: 500,
-                                                    color: '#111827',
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                    whiteSpace: 'nowrap'
-                                                }}>
-                                                    <HighlightedText text={result.name} highlight={highlightText} />
-                                                </div>
-                                                <div style={{
-                                                    fontSize: 12,
-                                                    color: '#6B7280',
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                    whiteSpace: 'nowrap'
-                                                }}>
-                                                    {result.type === 'country' ? typeLabels.country : result.country || typeLabels[result.type]}
-                                                </div>
-                                            </div>
-
-                                            {/* Type badge - Pill shaped (fully rounded) */}
-                                            <div style={{
-                                                fontSize: 10,
-                                                fontWeight: 600,
-                                                textTransform: 'uppercase',
-                                                color: typeColors[result.type],
-                                                background: `${typeColors[result.type]}15`,
-                                                padding: '4px 10px',
-                                                borderRadius: 999,
-                                                flexShrink: 0
-                                            }}>
-                                                {typeLabels[result.type]}
-                                            </div>
+                                        {index === selectedIndex && <motion.div layoutId="search-highlight" className="search-highlight" transition={springs.soft} />}
+                                        <div className="search-result-icon"><Icon size={16} /></div>
+                                        <div className="search-result-text">
+                                            <div className="search-result-name"><Highlighted text={name} highlight={highlightText} /></div>
+                                            {/* a country has no country: its line shows the English name when another one is displayed */}
+                                            <div className="search-result-sub">{result.type !== 'country' ? country : name !== result.name ? result.name : ''}</div>
                                         </div>
-                                    </div>
+                                        <div className="search-result-badge">{typeLabel}</div>
+                                    </motion.div>
                                 );
                             })}
                         </div>
                     )}
-
-                    {/* No results */}
-                    {!isLoading && itemCount === 0 && highlightText.trim() && (
-                        <div style={{
-                            padding: 24,
-                            textAlign: 'center',
-                            color: '#6B7280',
-                            fontSize: 14
-                        }}>
-                            {translations.search.noResults} "{highlightText}"
-                        </div>
-                    )}
+                    </div>
                 </motion.div>
             )}
         </AnimatePresence>

@@ -1,260 +1,275 @@
-.map-wrapper {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-}
-
 .map-container {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    /* CRITICAL: Allow full touch interactions (pan + pinch zoom) on map */
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+    /* CRITICAL: allow full touch interactions (pan + pinch zoom) on the map */
     touch-action: auto;
 }
 
-/* Override UI zoom prevention for MapLibre canvas - allow all gestures */
+.map-container.is-loaded {
+    opacity: 1;
+}
+
+/* space behind the globe; the stars are drawn by starfield.ts and drift with the view */
+.map-container::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 70% 60% at 50% 45%, rgba(40, 70, 140, 0.28), transparent 70%),
+        var(--stars, none) var(--sky-x, 0) var(--sky-y, 0) / 1024px 1024px,
+        #03050c;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    pointer-events: none;
+}
+
+.map-container.is-globe::before {
+    opacity: 1;
+}
+
+/* override the UI zoom prevention for the MapLibre canvas: allow all gestures */
 .map-container .maplibregl-canvas-container,
 .map-container .maplibregl-canvas {
     touch-action: pan-x pan-y pinch-zoom !important;
 }
 
-.map-container.tool-marker {
-    cursor: pointer !important;
+.map-container.tool-measure .maplibregl-canvas-container.maplibregl-interactive {
+    cursor: crosshair;
 }
 
-/* Override MapLibre cursor during drawing */
-.map-container.tool-draw .maplibregl-canvas-container,
-.map-container.tool-measure .maplibregl-canvas-container,
-.map-container.tool-marker .maplibregl-canvas-container {
-    cursor: inherit;
+.map-container.tool-marker .maplibregl-canvas-container.maplibregl-interactive {
+    cursor: copy;
 }
 
-/* Glassmorphism for MapLibre controls */
-.maplibregl-ctrl-group {
-    background: var(--glass-bg) !important;
-    backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%)) !important;
-    -webkit-backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%)) !important;
-    border: 1px solid var(--glass-border) !important;
-    box-shadow: var(--glass-shadow) !important;
-    border-radius: var(--radius-md) !important;
-    overflow: hidden;
+/* MapLibre positions markers with `transform`, so everything here animates a child or uses `scale` */
+
+/* ---------- placed marker ---------- */
+.map-pin {
+    width: 28px;
+    height: 36px;
+    cursor: pointer;
 }
 
-.maplibregl-ctrl-group button {
-    background-color: transparent !important;
-    border: none !important;
-    color: var(--icon-color) !important;
-    width: 32px;
-    height: 32px;
-    transition: var(--transition-fast);
+/* falls in, squashes on landing, settles; its tip stays on the point throughout */
+.map-pin-body {
+    transform-origin: 50% 100%;
+    filter: drop-shadow(0 2px 3px rgba(15, 16, 32, 0.3));
+    animation: pin-drop 0.6s both;
+    transition: scale 0.35s var(--ease-spring), opacity 0.18s ease;
 }
 
-.maplibregl-ctrl-group button:hover {
-    background-color: var(--color-surface-hover) !important;
-    transform: none !important;
-    /* Prevent scaling which might cause blur */
+.map-pin:active .map-pin-body {
+    scale: 1.15;
+    transition-duration: 0.15s;
 }
 
-.maplibregl-ctrl-group button+button {
-    border-top: 1px solid var(--glass-border) !important;
+.map-pin-removing .map-pin-body {
+    scale: 0.3;
+    opacity: 0;
 }
 
-.maplibregl-ctrl-icon {
-    filter: none !important;
-}
-
-/* Attribution styling */
-.maplibregl-ctrl-attrib {
-    display: none !important;
-}
-
-/* MapboxDraw controls styling */
-.mapboxgl-ctrl-group {
-    background: var(--glass-bg) !important;
-    backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%)) !important;
-    -webkit-backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%)) !important;
-    border: 1px solid var(--glass-border) !important;
-    box-shadow: var(--glass-shadow) !important;
-    border-radius: var(--radius-md) !important;
-}
-
-.mapboxgl-ctrl-group button {
-    background-color: transparent !important;
-    border: none !important;
-    color: var(--icon-color) !important;
-}
-
-/* .zoom-btn styles moved to ZoomControl.css - DO NOT DUPLICATE HERE */
-
-.maplibregl-popup-tip {
-    border-top-color: var(--glass-border) !important;
-    opacity: 0.5;
-}
-
-.maplibregl-popup-close-button {
-    color: var(--color-text-muted) !important;
-    font-size: 16px !important;
-    padding: 4px !important;
-    right: 8px !important;
-    top: 8px !important;
-}
-
-.maplibregl-popup-close-button:hover {
-    background: transparent !important;
-    color: var(--color-text) !important;
-}
-
-/* Coordinates Display */
-.coords-display {
+/* the spot on the ground grows as the pin comes down */
+.map-pin-shadow {
     position: absolute;
-    bottom: 30px;
-    left: 30px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    -webkit-backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    border: 1px solid var(--glass-border);
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    color: var(--color-text-muted);
-    font-family: monospace;
-    pointer-events: none;
-    z-index: 90;
-}
-
-/* Compass */
-.compass-display {
-    position: absolute;
-    top: 80px;
-    /* Below language switcher */
-    right: 30px;
-    width: 40px;
-    height: 40px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    -webkit-backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    border: 1px solid var(--glass-border);
+    left: 7px;
+    bottom: -3px;
+    width: 14px;
+    height: 6px;
     border-radius: 50%;
+    background: rgba(15, 16, 32, 0.35);
+    animation: pin-shadow 0.6s both;
+}
+
+.map-pin-removing .map-pin-shadow {
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.map-pin-ripple {
+    position: absolute;
+    left: 8px;
+    bottom: -6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: rgba(239, 68, 68, 0.55);
+    opacity: 0;
+    animation: pin-ripple 0.7s 0.32s ease-out;
+}
+
+@keyframes pin-drop {
+    0% {
+        opacity: 0;
+        transform: translateY(-60px) scale(0.8, 1.15);
+        animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+    }
+
+    15% {
+        opacity: 1;
+    }
+
+    55% {
+        transform: translateY(0) scale(1.25, 0.75);
+        animation-timing-function: var(--ease-out);
+    }
+
+    78% {
+        transform: translateY(-6px) scale(0.95, 1.06);
+    }
+
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes pin-shadow {
+    from {
+        opacity: 0;
+        transform: scale(0.3);
+    }
+
+    55% {
+        opacity: 1;
+        transform: scale(1.3);
+    }
+}
+
+@keyframes pin-ripple {
+    from {
+        opacity: 0.9;
+        transform: scale(0.5);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(4.5);
+    }
+}
+
+/* ---------- distance written on the ruler ---------- */
+/* MapLibre rotates the outer element to the line; the body sits just above the line in that turned frame */
+.ruler-label {
+    pointer-events: none;
+}
+
+.ruler-label-body {
     display: flex;
+    align-items: center;
+    gap: 2px;
+    translate: 0 -21px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px #fff, 0 6px 16px -4px rgba(37, 99, 235, 0.6);
+    font: 600 13px var(--font-family);
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    white-space: nowrap;
+    animation: ruler-in 0.3s var(--ease-out) both;
+}
+
+@keyframes ruler-in {
+    from {
+        opacity: 0;
+        scale: 0.6;
+    }
+}
+
+/* the clear button appears once the second point is set */
+.ruler-label-clear {
+    display: none;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
-    transition: transform 0.1s ease-out;
-    z-index: 90;
-    box-shadow: var(--glass-shadow);
+    width: 20px;
+    height: 20px;
+    margin-right: -6px;
+    border-radius: 50%;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.22);
+    pointer-events: auto;
+    transition: background-color 0.15s ease, scale 0.35s var(--ease-spring);
 }
 
-.compass-arrow {
-    width: 0;
-    height: 0;
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-bottom: 15px solid var(--color-text);
-    position: absolute;
-    top: 8px;
+.ruler-label.is-final .ruler-label-clear {
+    display: flex;
+    animation: ruler-in 0.3s var(--ease-spring) both;
 }
 
-.compass-n {
-    font-size: 10px;
-    font-weight: bold;
-    color: var(--color-text);
-    margin-top: 18px;
+/* the number lands when the measurement is finished */
+.ruler-label.is-final .ruler-label-text {
+    animation: ruler-set 0.45s var(--ease-spring);
 }
 
-/* Legend Styles */
-.map-legend {
-    position: absolute;
-    bottom: 30px;
-    right: 30px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    -webkit-backdrop-filter: blur(var(--backdrop-blur)) saturate(var(--glass-saturation, 100%));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
-    padding: 16px;
-    min-width: 200px;
-    max-width: 250px;
-    box-shadow: var(--glass-shadow);
-    z-index: 90;
+@keyframes ruler-set {
+    from {
+        scale: 1.3;
+    }
+}
+
+.ruler-label-clear:active {
+    scale: 1.2;
+    transition-duration: 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ruler-label-clear:hover {
+        background: rgba(255, 255, 255, 0.4);
+    }
+}
+
+/* ---------- ring that marks where a search landed ---------- */
+.map-arrival {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 3px solid var(--accent);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), inset 0 0 0 2px rgba(255, 255, 255, 0.9);
     pointer-events: none;
+    animation: arrival 1.1s ease-out 2 both;
 }
 
-.legend-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--color-text);
-    margin-bottom: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+@keyframes arrival {
+    from {
+        scale: 0.4;
+        opacity: 1;
+    }
+
+    to {
+        scale: 3.4;
+        opacity: 0;
+    }
 }
 
-.legend-section {
-    margin-bottom: 12px;
-}
-
-.legend-section:last-child {
-    margin-bottom: 0;
-}
-
-.legend-label {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--color-text);
-    margin-bottom: 6px;
-}
-
-.legend-gradient {
-    height: 12px;
-    border-radius: 4px;
-    margin-bottom: 4px;
-}
-
-
-
-.legend-values {
-    display: flex;
-    justify-content: space-between;
-    font-size: 10px;
-    color: var(--color-text-muted);
-}
-
-.legend-items {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.legend-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    color: var(--color-text);
-}
-
-.color-box {
+/* ---------- "locate me" position ---------- */
+.map-user-dot {
     width: 16px;
     height: 16px;
-    border-radius: 3px;
-    flex-shrink: 0;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    background: var(--accent);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.5);
 }
 
-.rain-light {
-    background: rgba(0, 255, 0, 0.6);
+.map-user-dot::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+    animation: user-pulse 2s ease-out infinite;
 }
 
-.rain-heavy {
-    background: rgba(255, 0, 0, 0.8);
-}
+@keyframes user-pulse {
+    from {
+        opacity: 0.45;
+        transform: scale(1);
+    }
 
-.snow {
-    background: rgba(200, 200, 255, 0.8);
-}
-
-.icon-box {
-    font-size: 16px;
-    margin-right: 4px;
+    to {
+        opacity: 0;
+        transform: scale(3.6);
+    }
 }

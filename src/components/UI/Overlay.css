@@ -1,533 +1,597 @@
-/* ==============================================
-   OVERLAY - RECTIFICATION BLUEPRINT
-   Contrast, color theory, and spatial composition fixes
-   ============================================== */
+/* The floating controls. Positions and sizes are fixed on purpose: people know where things are.
+   Press uses the individual `scale` property, because Motion owns `transform`. Nothing moves on hover:
+   only colour changes there. A pressed control grows a little and springs back when let go. */
 
 .overlay-container {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    inset: 0;
     pointer-events: none;
     z-index: 1000;
 }
 
-.overlay-container>* {
+.overlay-container > * {
     pointer-events: auto;
 }
 
-/* ==============================================
-   HOVER EFFECTS
-   All hover/pop-out effects are now handled by Framer Motion
-   variants in src/utils/animations.ts (popOut, subtle)
-   This ensures a single source of truth for all animations.
-   ============================================== */
-
-/* ==============================================
-   TOP CENTER: Search + Language
-   
-   Layout Strategy for Centering:
-   - top-center-group is centered horizontally.
-   - It wraps the Search Bar (320px).
-   - Language Button is ABSOLUTELY positioned to the right.
-   - This ensures the Search Bar is perfectly centered on screen, 
-     ignoring the asymmetric language button width.
-   ============================================== */
-
+/* ---------- top centre: search + language ---------- */
 .top-center-group {
     position: absolute;
     top: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 1010;
-    width: auto;
-    /* Do NOT use flex gap separation here, we use absolute positioning for language */
+    left: 0;
+    right: 0;
     display: flex;
+    align-items: flex-start;
     justify-content: center;
-    align-items: center;
+    z-index: 1010;
     pointer-events: none;
-    /* Container is passthrough */
 }
 
-.search-container-wrapper {
-    /* Let the component define width (320px) */
-    width: auto;
+/* Search and language as one piece of glass. The glass is clipped to an outline TopBar computes
+   every frame; an SVG copy of that outline gives the shadow below and the lit rim above. */
+.top-bar {
     position: relative;
-    pointer-events: auto;
-    /* Enable Interaction */
-}
-
-.lang-container-wrapper {
-    position: absolute;
-    left: 100%;
-    top: 0;
-    margin-left: 16px;
-    /* Gap */
-    /* Ensure it doesn't wrap */
-    white-space: nowrap;
-    pointer-events: auto;
-    /* CRITICAL: Enable Interaction */
-}
-
-
-/* ==============================================
-   ICON BUTTON - 48x48 Circle
-   ============================================== */
-.icon-btn {
-    width: 48px;
     height: 48px;
-    border-radius: 50%;
-    border: none;
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-    /* Shadow Resting */
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: #4B5563;
-    /* Grey text */
-    transition: transform 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
-}
-
-.icon-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.18);
-    /* Shadow Floating */
-    color: #111827;
-}
-
-.icon-btn:active {
-    transform: translateY(0) scale(0.96);
-}
-
-/* ==============================================
-   LANGUAGE MENU - Contrast Fixed
-   ============================================== */
-.lang-morph-container {
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.18);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    pointer-events: auto;
-    /* CRITICAL: Enable Interaction */
-}
-
-/* Language List Items */
-.lang-options button {
-    height: 48px;
-    border: none;
-    background: transparent;
-    border-radius: 9999px;
-    font-family: var(--font-family);
-    font-size: 15px;
-    font-weight: 500;
-    color: #1F2937;
-    /* Dark Grey Inactive */
-    text-align: center;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    justify-content: center;
-    transition: background 0.15s ease;
-    outline: none !important;
-}
-
-.lang-options button:focus,
-.lang-options button:focus-visible {
-    outline: none !important;
-}
-
-.lang-options button:hover {
-    background: #F3F4F6;
-    /* Light Grey Hover */
-}
-
-/* Active State - Blue bg, White text */
-.lang-options button.active {
-    background: #3B82F6;
-    color: #FFFFFF;
-}
-
-/* ==============================================
-   BOTTOM LEFT: Coordinates & Scale Combined
-   ============================================== */
-.bottom-left-stack {
-    position: absolute;
-    bottom: 24px;
-    left: 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    z-index: 1010;
     pointer-events: none;
 }
 
-/* Combined Coordinates + Scale Pill */
-.coordinates-pill {
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-    padding: 12px 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
+.top-bar-glass {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+}
+
+.top-bar-shadow,
+.top-bar-edge {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.top-bar-shadow {
+    fill: rgba(15, 16, 32, 0.2);
+    filter: blur(10px);
+    translate: 0 8px;
+}
+
+.top-bar-edge {
+    fill: rgba(255, 255, 255, 0.8);
+}
+
+/* each pill's content rides on its part of the outline */
+.top-bar-search,
+.top-bar-lang {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    border-radius: 24px;
     pointer-events: auto;
 }
 
-.coordinates-pill .coords-text {
-    font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
+.top-bar-lang {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.search-content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.search-row {
+    flex-shrink: 0;
+    height: 48px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+}
+
+.search-icon,
+.lang-toggle,
+.dock-btn,
+.dock-center-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--ink-soft);
+    transition: color 0.15s ease, scale 0.35s var(--ease-spring), background-color 0.15s ease;
+}
+
+.search-icon:active,
+.lang-option-btn:active {
+    scale: 1.12;
+    transition-duration: 0.15s;
+}
+
+/* A press swells the shape under the finger. Inside a capsule (the dock, the map buttons) the pressed
+   part grows a glass bead that reaches just past the capsule's edge, so it bulges out of the body
+   without leaving it, and springs back when let go. */
+.zoom-btn,
+.dock-btn,
+.dock-center-btn {
+    isolation: isolate;
+}
+
+.dock-btn {
+    position: relative;
+}
+
+.zoom-btn::after,
+.dock-btn::after,
+.dock-center-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 18px -8px rgba(15, 16, 32, 0.45);
+    opacity: 0;
+    scale: 0.7;
+    transition: scale 0.55s var(--ease-spring), opacity 0.4s ease;
+}
+
+.zoom-btn:active,
+.dock-btn:active,
+.dock-center-btn:active {
+    scale: 1.06;
+    transition-duration: 0.15s;
+}
+
+.zoom-btn:active::after,
+.dock-btn:active::after,
+.dock-center-btn:active::after {
+    opacity: 1;
+    scale: 1.16;
+    transition-duration: 0.22s, 0.08s;
+}
+
+.search-icon {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    color: var(--ink);
+}
+
+/* a 44px target around the 20px icon */
+.search-icon::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+}
+
+.search-input {
+    flex: 1;
+    min-width: 0;
+    margin-left: 12px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: 500 15px var(--font-family);
+    color: var(--ink);
+}
+
+.search-input::placeholder {
+    color: var(--ink-faint);
+}
+
+.search-dropdown {
+    border-top: 1px solid var(--hairline);
+    /* thicker than the glass above it: the map's labels must not read through the results */
+    background: rgba(255, 255, 255, 0.72);
+}
+
+.search-message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px;
+    font-size: 14px;
+    color: var(--ink-soft);
+}
+
+.search-results {
+    max-height: 320px;
+    padding: 6px 4px 8px 8px;
+    overflow-y: auto;
+    /* a slim bar shows that the list goes on */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(22, 21, 28, 0.22) transparent;
+}
+
+.search-result {
+    position: relative;
+    height: 48px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.search-result > * {
+    position: relative;
+}
+
+.search-highlight {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent-soft);
+}
+
+.search-result-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--type-color);
+    background: color-mix(in srgb, var(--type-color) 12%, transparent);
+}
+
+.search-result-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.search-result-name,
+.search-result-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-result-name {
     font-size: 14px;
     font-weight: 500;
-    color: #111827;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    line-height: 1.3;
 }
 
-/* Scale below coords */
+.search-result-name mark {
+    background: none;
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.search-result-sub {
+    font-size: 12px;
+    color: var(--ink-soft);
+}
+
+.search-result-badge {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--type-color);
+    background: color-mix(in srgb, var(--type-color) 12%, transparent);
+}
+
+
+.lang-options {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 8px;
+    padding: 0 4px 0 24px;
+}
+
+.lang-option-btn {
+    flex: 1;
+    max-width: 80px;
+    height: 36px;
+    border-radius: 18px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: var(--track);
+    transition: background-color 0.15s ease, color 0.15s ease, scale 0.35s var(--ease-spring);
+}
+
+.lang-option-btn.active {
+    color: #fff;
+    background: var(--accent);
+}
+
+.lang-toggle {
+    width: 48px;
+    height: 48px;
+    color: var(--ink);
+}
+
+/* ---------- bottom left: coordinates + scale ---------- */
+.bottom-left-stack {
+    position: absolute;
+    bottom: 28px;
+    left: 24px;
+    z-index: 1010;
+}
+
+/* printed on the map, no box: a halo in the paper colour keeps it readable over any country */
+.coordinates-readout {
+    --halo: rgba(255, 255, 255, 0.95);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--ink);
+    text-shadow: 0 0 2px var(--halo), 0 0 2px var(--halo), 0 0 5px var(--halo), 0 0 9px var(--halo);
+    pointer-events: none;
+    transition: opacity 0.3s ease, color 0.4s ease;
+}
+
+.coordinates-readout.on-dark {
+    --halo: rgba(0, 0, 0, 0.8);
+    color: #fff;
+}
+
+.coordinates-readout:not([data-ready]) {
+    opacity: 0;
+}
+
+.coords-text {
+    font: 600 13px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: pre;
+}
+
 .scale-container {
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
 }
 
 .scale-bar {
     height: 3px;
-    background: #374151;
-    border-radius: 1.5px;
     min-width: 40px;
-    max-width: 100px;
+    max-width: 140px;
+    border-radius: 2px;
+    background: currentColor;
+    box-shadow: 0 0 0 1px var(--halo);
+    transition: width 0.2s var(--ease-out);
 }
 
 .scale-label {
-    font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-    font-size: 11px;
-    color: #6B7280;
-    font-weight: 500;
+    font: 600 11px var(--font-mono);
 }
 
-/* ==============================================
-   BOTTOM RIGHT: Floating Button Dock
-   ============================================== */
+/* ---------- bottom right: map buttons ---------- */
+.bottom-right-stack,
+.map-buttons {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
 .bottom-right-stack {
     position: absolute;
     bottom: 24px;
     right: 24px;
+    z-index: 1005;
+}
+
+/* buttons that belong together share one glass capsule, split by a hairline */
+.control-group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    justify-content: flex-end;
     align-items: center;
-    z-index: 1005;
-    pointer-events: auto;
+    width: 48px;
+    padding: 2px 0;
+    box-sizing: border-box;
+    border-radius: 24px;
 }
 
-
-
-/* Always visible Hide UI button */
-.hide-ui-btn-container {
+.control-group .zoom-btn + .zoom-btn::before {
+    content: '';
     position: absolute;
-    bottom: 24px;
-    right: 24px;
-    z-index: 1006;
-    pointer-events: auto;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--hairline);
 }
 
-/* ==============================================
-   BOTTOM CENTER: Dock (Shrink & Contrast Fix)
-   ============================================== */
+.zoom-btn {
+    position: relative;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-soft);
+    transition: color 0.15s ease, scale 0.35s var(--ease-spring);
+}
+
+.zoom-btn.locating svg {
+    color: var(--accent);
+    animation: locating 0.9s ease-in-out infinite;
+}
+
+@keyframes locating {
+    50% {
+        scale: 0.75;
+        opacity: 0.5;
+    }
+}
+
+/* the icon redraws itself once when fullscreen or hide-UI is pressed */
+.zoom-btn.tracing svg * {
+    stroke-dasharray: 100;
+    animation: trace 0.7s var(--ease-out);
+}
+
+@keyframes trace {
+    from {
+        stroke-dashoffset: 100;
+    }
+
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+/* ---------- bottom centre: dock that grows into the layer panel ---------- */
 .dock-wrapper {
     position: absolute;
     bottom: 24px;
     left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    translate: -50% 0;
     z-index: 1010;
-    pointer-events: auto;
 }
 
 .morphing-dock {
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.18);
+    position: relative;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
     overflow: hidden;
-    transform-origin: bottom center;
-    /* GPU acceleration for smooth morphing */
-    will-change: width, height, border-radius, transform;
-    backface-visibility: hidden;
-    transform: translateZ(0);
+    box-shadow: var(--glass-edge), var(--shadow-floating);
 }
 
 .dock-buttons {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 16px;
+    padding: 5px 16px;
 }
 
-.dock-btn {
+.dock-btn,
+.dock-center-btn,
+.dock-btn-placeholder {
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    border: none;
-    background: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: #4B5563;
-    transition: background 0.2s ease, color 0.2s ease;
 }
 
-/* Ensure dock icons are visible */
-.dock-btn svg {
-    width: 22px !important;
-    height: 22px !important;
-}
-
-/* Blue hover for regular icons - NO background */
-.dock-btn:hover {
-    color: #3B82F6;
-}
-
-/* Icon trace animation - handled by global index.css */
 .dock-btn.active {
-    background: transparent;
-    color: #3B82F6;
-    outline: none !important;
-}
-
-.dock-btn:focus,
-.dock-btn:focus-visible {
-    outline: none !important;
+    color: var(--accent);
+    background: var(--accent-soft);
 }
 
 .dock-divider {
     width: 1px;
     height: 24px;
-    background: #E5E7EB;
     margin: 0 4px;
+    background: var(--hairline);
 }
 
-/* Placeholder for center button space */
-.dock-btn-placeholder {
-    width: 44px;
-    height: 44px;
-}
-
-/* Center button - absolute positioned, animates Menu <-> X */
 .dock-center-btn {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    border: none !important;
-    background: none !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: #4B5563;
-    transition: color 0.2s ease;
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    translate: -50% 0;
+    z-index: 10;
+    transition: color 0.15s ease, scale 0.35s var(--ease-spring), translate 0.3s var(--ease-out);
 }
 
-.dock-center-btn:hover {
-    color: #3B82F6;
-}
-
-.dock-center-btn:focus,
-.dock-center-btn:active,
-.dock-center-btn:focus-visible {
-    border: none !important;
-    background: none !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
-    outline-offset: 0 !important;
-    color: #4B5563;
-    /* Stay gray when focused/active, only hover changes color */
-}
-
-/* When showing X (is-close), default is gray, hover turns red */
 .dock-center-btn.is-close {
-    color: #4B5563;
+    translate: -50% -11px;
 }
 
-.dock-center-btn.is-close:hover {
-    color: #EF4444 !important;
-}
-
-.dock-center-btn.is-close:focus,
-.dock-center-btn.is-close:active {
-    color: #4B5563;
-}
-
-/* Panel Header */
+/* laid out at its final size, so nothing reflows while the dock grows around it */
 .morphed-panel-content {
-    padding: 24px;
-    padding-bottom: 60px;
-    /* Space for absolutely positioned center button */
-    width: 100%;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    width: min(360px, 100vw - 32px);
+    /* stops above the close button, so a short window scrolls the list instead of sliding it under the button */
+    height: calc(100% - 64px);
+    padding: 22px 20px 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
 }
 
 .panel-header {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-bottom: 24px;
-}
-
-.panel-header span {
-    font-size: 14px;
+    margin-bottom: 18px;
+    text-align: center;
+    font-size: 13px;
     font-weight: 700;
-    color: #111827;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.08em;
 }
 
-.panel-footer {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-top: 16px;
-    padding-top: 8px;
-}
-
-/* Panel close button - uses dock-btn base styling */
-.panel-close-btn {
-    background: transparent !important;
-    border: none;
-    color: #4B5563;
-}
-
-.panel-close-btn:hover {
-    background: transparent !important;
-    color: #EF4444 !important;
-}
-
-/* ==============================================
-   MEASUREMENT PILL
-   ============================================== */
-/* ==============================================
-   MEASUREMENT PILL
-   ============================================== */
-.measurement-pill {
+/* ---------- map credit ---------- */
+.map-attribution {
     position: absolute;
-    bottom: 96px;
-    left: 50%;
-    /* transform handled by framer-motion in Overlay.tsx to avoid conflict with scale animation */
-    background: var(--surface-translucent);
-    backdrop-filter: var(--blur-slight);
-    -webkit-backdrop-filter: var(--blur-slight);
-    border-radius: 9999px;
-    box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.18);
-    /* 
-       Symmetric padding of 48px on BOTH sides ensures the text container 
-       is perfectly centered in the absolute middle of the pill.
-       The close button is then absolutely positioned within that padding space.
-    */
-    padding: 14px 48px 14px 48px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0;
-    /* No gap needed with absolute button */
-    font-weight: 600;
-    font-size: 15px;
-    color: #111827;
-    z-index: 1005;
+    left: 24px;
+    bottom: 5px;
+    font-size: 10px;
+    line-height: 1.2;
+    color: rgba(22, 21, 28, 0.72);
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: color 0.4s ease;
+}
+
+.map-attribution a {
+    color: inherit;
     pointer-events: auto;
 }
 
-.measurement-close-btn {
-    position: absolute;
-    right: 8px;
-    /* Fixed distance from right edge */
-    top: 50%;
-    transform: translateY(-50%);
-    background: transparent;
-    border: none;
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: #374151;
-    transition: color 0.2s ease;
-    padding: 0;
+.map-attribution.on-dark {
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 0 3px #000, 0 0 3px #000;
 }
 
-.measurement-close-btn:hover {
-    color: #EF4444;
+/* ---------- hover, only where there is a real pointer ---------- */
+@media (hover: hover) and (pointer: fine) {
+    .search-icon:hover,
+    .lang-toggle:hover,
+    .dock-btn:hover,
+    .dock-center-btn:hover,
+    .zoom-btn:hover {
+        color: var(--accent);
+    }
+
+    .search-icon.is-close:hover,
+    .lang-toggle.is-close:hover,
+    .dock-center-btn.is-close:hover {
+        color: var(--danger);
+    }
+
+    .lang-option-btn:not(.active):hover {
+        background: var(--track-strong);
+        color: var(--ink);
+    }
 }
 
-.measurement-close-btn svg {
-    width: 18px !important;
-    height: 18px !important;
-}
-
-/* ==============================================
-   MOBILE
-   ============================================== */
+/* ---------- phones ---------- */
 @media (max-width: 768px) {
-    .top-center-group {
-        top: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: auto;
-        flex-direction: row;
-        gap: 8px;
-        justify-content: center;
-    }
-
-    .search-container-wrapper,
-    .lang-container-wrapper {
-        width: auto;
-        margin: 0;
-        flex-shrink: 0;
-    }
-
-    .coordinates-pill {
-        padding: 10px 16px;
-        font-size: 13px;
-    }
-
-    .bottom-left-stack,
-    .bottom-right-stack {
-        bottom: calc(140px + env(safe-area-inset-bottom)) !important;
-    }
-
+    .bottom-right-stack,
     .dock-wrapper {
-        bottom: calc(140px + env(safe-area-inset-bottom)) !important;
+        bottom: calc(140px + env(safe-area-inset-bottom));
     }
 
-    .measurement-pill {
-        bottom: calc(204px + env(safe-area-inset-bottom)) !important;
+    .zoom-btn svg {
+        width: 20px;
+        height: 20px;
     }
 
-    .hide-ui-btn-container {
-        bottom: calc(140px + env(safe-area-inset-bottom)) !important;
+    .map-attribution {
+        left: 0;
+        right: 0;
+        text-align: center;
     }
 }

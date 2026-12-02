@@ -1,94 +1,35 @@
+// Motion presets shared by the UI. Springs because they can be interrupted mid-flight
+// (open a panel, change your mind) without restarting from zero.
 
-
-// PRECISION PHYSICS SYSTEM
-// Tuned for "Apple-style" fluid interfaces
-
+// duration is roughly when it settles; every shape overshoots a little and settles, like liquid
 export const springs = {
-    // "Liquid Glass" - Organic, slow, heavy (for expansion/morphing out)
-    // Used when UI elements grow or take over screen real estate
-    liquid: {
-        type: "spring" as const,
-        stiffness: 180,
-        damping: 28,
-        mass: 1.2
-    },
+    // a surface growing into another shape
+    liquid: { type: 'spring', duration: 0.5, bounce: 0.2 },
+    // collapsing and entrances
+    snappy: { type: 'spring', duration: 0.4, bounce: 0.18 },
+    // small parts: highlights, handles
+    soft: { type: 'spring', duration: 0.32, bounce: 0.2 }
+} as const;
 
-    // "Snappy Return" - Fast but smooth (for retraction/interactions)
-    // Used when UI elements close, shrink, or bounce back. Prevents "stuck" feeling.
-    snappy: {
-        type: "spring" as const,
-        stiffness: 207,  // 15% faster than original 180
-        damping: 24,
-        mass: 1
-    },
-
-    // "Soft" - For subtle movements like hover lifts
-    soft: {
-        type: "spring" as const,
-        stiffness: 300,
-        damping: 30
-    },
-
-    // "Bounce" - For playful notifications or attention grabbers
-    bouncy: {
-        type: "spring" as const,
-        stiffness: 500,
-        damping: 15
-    }
-};
+/** a glass shape pressed on its own swells as a whole */
+export const press = { scale: 1.07, transition: { type: 'spring', duration: 0.3, bounce: 0.4 } } as const;
 
 export const transitions = {
-    // Standard hover eases
-    hover: { duration: 0.35, ease: "easeOut" as const },
-
-    // Fast interaction (click/tap)
-    tap: { duration: 0.1, ease: "linear" as const },
-
-    // Morph logic: Liquid out (expanding), Snappy in (collapsing)
-    morph: (isExpanding: boolean) => isExpanding ? springs.liquid : springs.snappy
+    morph: (isExpanding: boolean) => (isExpanding ? springs.liquid : springs.snappy)
 };
 
-export const variants = {
-    // Universal Pop-Out Hover (Glassmorphism standard)
-    // NOTE: boxShadow removed - let CSS control shadows to avoid override conflicts
-    popOut: {
-        initial: { scale: 1, y: 0 },
-        hover: {
-            scale: 1.005,
-            y: -0.5,
-            transition: transitions.hover
-        },
-        tap: {
-            scale: 0.96,
-            transition: transitions.tap
-        }
-    },
+/** blur hides the moment two icons overlap during a swap */
+export const iconSwap = {
+    initial: { opacity: 0, rotate: -90, scale: 0.5, filter: 'blur(4px)' },
+    animate: { opacity: 1, rotate: 0, scale: 1, filter: 'blur(0px)', transition: { type: 'spring', duration: 0.35, bounce: 0.25 } },
+    exit: { opacity: 0, rotate: 90, scale: 0.5, filter: 'blur(4px)', transition: { duration: 0.1 } }
+} as const;
 
-    // Subtle In-Menu Hover
-    subtle: {
-        initial: { scale: 1 },
-        hover: {
-            scale: 1.005,
-            transition: transitions.hover
-        },
-        tap: {
-            scale: 0.98,
-            transition: transitions.tap
-        }
-    },
-
-    // Fade Scale (for Modals/Dropdowns)
-    fadeScale: {
-        initial: { opacity: 0, scale: 0.95 },
-        animate: {
-            opacity: 1,
-            scale: 1,
-            transition: springs.snappy
-        },
-        exit: {
-            opacity: 0,
-            scale: 0.95,
-            transition: { duration: 0.15 }
-        }
+/** children rise in one after another */
+export const stagger = {
+    parent: { animate: { transition: { staggerChildren: 0.035, delayChildren: 0.05 } } },
+    child: {
+        initial: { opacity: 0, y: 12 },
+        animate: { opacity: 1, y: 0, transition: springs.snappy }
     }
-};
+} as const;
