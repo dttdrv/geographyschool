@@ -2,7 +2,7 @@
 // at its reach, and be flush with the pills' tops once they touch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { neckPath, tangentPoint, liquidPath, NECK_REACH, ROW } from '../src/utils/liquid.ts';
+import { neckPath, tangentPoint, liquidPath, swellPath, roundRectPath, NECK_REACH, ROW } from '../src/utils/liquid.ts';
 
 const R = ROW / 2;
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -50,4 +50,20 @@ test('pills at the resting gap are apart: no neck before they move', () => {
     const a = { x0: 0, x1: 260, top: 0, height: ROW, grow: 0 };
     const restingGap = 12;
     assert.equal((liquidPath(a, { x0: 260 + restingGap, x1: 260 + restingGap + ROW, top: 0, height: ROW, grow: 0 }).match(/Z/g) ?? []).length, 2);
+});
+
+test('a swell bulges only near the press and keeps the rest of the outline', () => {
+    const points = (d: string) => d.slice(1, -1).split('L').map(p => p.split(',').map(Number));
+    const press = { x: 24, y: 23 };
+    const swollen = points(swellPath(0, 0, 48, 92, 24, press.x, press.y, 3, 24));
+    const near = swollen.filter(([, y]) => y < 40);
+    const far = swollen.filter(([, y]) => y > 80);
+    // the pressed end grows by the full amount, the far end stays where it was
+    assert.ok(Math.abs(Math.min(...near.map(([, y]) => y)) + 3) < 0.01);
+    assert.ok(Math.max(...far.map(([, y]) => y)) <= 92 + 1e-9);
+    assert.ok(Math.min(...far.map(([x]) => x)) >= -1e-9);
+    // nowhere does the swell reach past the grow amount
+    for (const [x, y] of swollen) assert.ok(x >= -3 - 1e-9 && x <= 51 + 1e-9 && y >= -3 - 1e-9 && y <= 95 + 1e-9);
+    // no grow: the plain rounded rectangle
+    assert.equal(swellPath(0, 0, 48, 92, 24, 24, 23, 0, 24), roundRectPath(0, 0, 48, 92, 24));
 });

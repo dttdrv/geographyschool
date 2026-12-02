@@ -37,6 +37,7 @@ function App() {
   const [showGraticules, setShowGraticules] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
   const [showBorders, setShowBorders] = useState(true);
+  const [terrain3d, setTerrain3d] = useState(false);
   const [selectedAdminCountry, setSelectedAdminCountry] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<MapTool>(null);
 
@@ -73,6 +74,7 @@ function App() {
             selectedAdminCountry={selectedAdminCountry}
             currentLang={currentLang}
             globe={globe}
+            terrain3d={terrain3d}
           />
         </Suspense>
         <Overlay
@@ -90,6 +92,8 @@ function App() {
           onToggleLabels={useCallback(() => setShowLabels(on => !on), [])}
           showBorders={showBorders}
           onToggleBorders={useCallback(() => setShowBorders(on => !on), [])}
+          terrain3d={terrain3d}
+          onToggleTerrain3d={useCallback(() => setTerrain3d(on => !on), [])}
           selectedAdminCountry={selectedAdminCountry}
           onSelectAdminCountry={setSelectedAdminCountry}
           activeTool={activeTool}

@@ -47,6 +47,10 @@ interface TopBarProps {
     onSelect: (result: SearchResult) => void;
     /** the bar's full width on a phone, where there is no language pill */
     phoneWidth: number | null;
+    /** changes when another panel opens: search and language close */
+    closeSignal: number;
+    /** search or language opened: other panels close */
+    onOpen: () => void;
 }
 
 /**
@@ -54,7 +58,7 @@ interface TopBarProps {
  * join with a liquid neck and become one shape, which then grows down into the search results.
  * The outline is computed every frame (utils/liquid.ts) and the glass is clipped to it.
  */
-const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth }: TopBarProps) => {
+const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, closeSignal, onOpen }: TopBarProps) => {
     const [searchOpen, setSearchOpen] = useState(false);
     const [langOpen, setLangOpen] = useState(false);
     const [bodyHeight, setBodyHeight] = useState(0);
@@ -88,13 +92,19 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth }: 
         setSearchOpen(open);
         if (open) setLangOpen(false);
     }, []);
+    const [seenClose, setSeenClose] = useState(closeSignal);
+    if (closeSignal !== seenClose) {
+        setSeenClose(closeSignal);
+        setLangOpen(false);
+    }
+    useEffect(() => { if (searchOpen || langOpen) onOpen(); }, [searchOpen, langOpen, onOpen]);
 
     return (
         <div ref={root} className="top-bar" style={{ width }}>
             <svg className="top-bar-shadow" width={width} height={ROW} aria-hidden="true">
                 <motion.path d={outline} />
             </svg>
-            <motion.div className="top-bar-glass" style={{ clipPath: clip, height }} />
+            <motion.div className={`top-bar-glass ${searchOpen ? 'is-open' : ''}`} style={{ clipPath: clip, height }} />
             {/* the lit rim follows only the outside of the joined shape: the filled outline minus itself shrunk by a pixel */}
             <svg className="top-bar-edge" width={width} height={ROW} aria-hidden="true">
                 <defs>
@@ -121,6 +131,7 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth }: 
                     onOpenChange={onSearchOpen}
                     onBodyHeight={setBodyHeight}
                     onSelect={onSelect}
+                    closeSignal={closeSignal}
                 />
             </motion.div>
 

@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { Plus, Minus, Navigation } from 'lucide-react';
-import { motion } from 'framer-motion';
+import Capsule from './Capsule';
 import { stagger } from '../../utils/animations';
 import type { Translation } from '../../utils/translations';
 
@@ -26,20 +26,20 @@ const ZoomControl = ({ onZoomIn, onZoomOut, onLocateMe, translations, children }
 
     return (
         <>
-            <motion.div variants={stagger.child} className="control-group glass">
+            <Capsule variants={stagger.child}>
                 <button className="zoom-btn" onClick={onZoomIn} title={t.zoomIn} aria-label={t.zoomIn}>
                     <Plus size={22} />
                 </button>
                 <button className="zoom-btn" onClick={onZoomOut} title={t.zoomOut} aria-label={t.zoomOut}>
                     <Minus size={22} />
                 </button>
-            </motion.div>
-            <motion.div variants={stagger.child} className="control-group glass">
+            </Capsule>
+            <Capsule variants={stagger.child}>
                 <button className={`zoom-btn ${locating ? 'locating' : ''}`} onClick={locate} title={t.locateMe} aria-label={t.locateMe} aria-busy={locating}>
                     <Navigation size={22} />
                 </button>
                 {children}
-            </motion.div>
+            </Capsule>
         </>
     );
 };

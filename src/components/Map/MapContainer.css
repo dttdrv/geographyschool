@@ -3,6 +3,8 @@
     inset: 0;
     opacity: 0;
     transition: opacity 0.9s ease;
+    /* seen only past the far edge of tilted 3D relief: the same pale sky the map draws above its horizon */
+    background: #a9cdee;
     /* CRITICAL: allow full touch interactions (pan + pinch zoom) on the map */
     touch-action: auto;
 }

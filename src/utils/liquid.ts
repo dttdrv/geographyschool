@@ -85,3 +85,50 @@ export function roundRectPath(x: number, y: number, width: number, height: numbe
         return `A${fmt(radius)},${fmt(radius)}`;
     });
 }
+
+const smoothstep = (edge0: number, edge1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+};
+
+/** how far past a press's reach the swell fades out */
+const SWELL_FADE = 22;
+/** spacing of the outline's points, in px: under 2 the polyline reads as a curve */
+const SWELL_STEP = 2;
+
+/**
+ * Outline of a width × height rounded rectangle (corner radius r, at x, y), swollen by `grow` around a
+ * press at (px, py): the boundary within `reach` of the press moves out along its normal by `grow`, and
+ * further out by less, fading smoothly to nothing, so the pressed part bulges without a seam.
+ */
+export function swellPath(x: number, y: number, width: number, height: number, r: number, px: number, py: number, grow: number, reach: number): string {
+    r = Math.max(0, Math.min(r, width / 2, height / 2));
+    if (grow < 0.05) return roundRectPath(x, y, width, height, r);
+    const points: string[] = [];
+    const push = (bx: number, by: number, nx: number, ny: number) => {
+        const out = grow * (1 - smoothstep(reach, reach + SWELL_FADE, Math.hypot(bx - px, by - py)));
+        points.push(pt([bx + nx * out, by + ny * out]));
+    };
+    const line = (x0: number, y0: number, x1: number, y1: number, nx: number, ny: number) => {
+        const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / SWELL_STEP));
+        for (let i = 0; i < n; i++) push(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, nx, ny);
+    };
+    const arc = (cx: number, cy: number, from: number) => {
+        const n = Math.max(1, Math.ceil(r * Math.PI / 2 / SWELL_STEP));
+        for (let i = 0; i < n; i++) {
+            const a = from + Math.PI / 2 * i / n;
+            push(cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.cos(a), Math.sin(a));
+        }
+    };
+    const [left, top, right, bottom] = [x, y, x + width, y + height];
+    // clockwise from the top-left corner's end
+    line(left + r, top, right - r, top, 0, -1);
+    arc(right - r, top + r, -Math.PI / 2);
+    line(right, top + r, right, bottom - r, 1, 0);
+    arc(right - r, bottom - r, 0);
+    line(right - r, bottom, left + r, bottom, 0, 1);
+    arc(left + r, bottom - r, Math.PI / 2);
+    line(left, bottom - r, left, top + r, -1, 0);
+    arc(left + r, top + r, Math.PI);
+    return `M${points.join('L')}Z`;
+}

@@ -13,12 +13,14 @@ interface SearchBarProps {
     /** height the results need below the bar's row; 0 while none show */
     onBodyHeight: (height: number) => void;
     onSelect: (result: SearchResult) => void;
+    /** changes when another panel opens: the search closes */
+    closeSignal: number;
 }
 
 const DEBOUNCE_MS = 80;
 const MAX_RESULTS = 8;
 /** The search field and its results. The glass shape around them is drawn by TopBar. */
-const SearchBar = ({ translations, language, onOpenChange, onBodyHeight, onSelect }: SearchBarProps) => {
+const SearchBar = ({ translations, language, onOpenChange, onBodyHeight, onSelect, closeSignal }: SearchBarProps) => {
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState(false);
     const [ready, setReady] = useState(false);
@@ -55,6 +57,15 @@ const SearchBar = ({ translations, language, onOpenChange, onBodyHeight, onSelec
         setAnswer({ query: '', results: [] });
         input.current?.blur();
     };
+    // another panel opened: closed while rendering, so the old results never show for a frame
+    const [seenClose, setSeenClose] = useState(closeSignal);
+    if (closeSignal !== seenClose) {
+        setSeenClose(closeSignal);
+        setOpen(false);
+        setQuery('');
+        setAnswer({ query: '', results: [] });
+    }
+    useEffect(() => { if (closeSignal) input.current?.blur(); }, [closeSignal]);
 
     const select = (result: SearchResult) => {
         onSelect(result);

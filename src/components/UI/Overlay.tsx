@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import './Overlay.css';
 import TopBar from './TopBar';
 import ZoomControl from './ZoomControl';
+import Capsule from './Capsule';
+import LiquidSurface from './LiquidSurface';
 import CoordinatesReadout from './CoordinatesReadout';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
@@ -17,7 +19,9 @@ import LayerMenu from './LayerMenu';
 
 export type Language = SupportedLanguage;
 
-const PANEL = { width: 360, height: 500 };
+const PANEL_WIDTH = 360;
+/** the panel around its content: the content's padding and the close button's row */
+const PANEL_CHROME = 22 + 8 + 64;
 const MOBILE_BREAKPOINT = 768;
 
 interface OverlayProps {
@@ -35,6 +39,8 @@ interface OverlayProps {
     onToggleLabels: () => void;
     showBorders: boolean;
     onToggleBorders: () => void;
+    terrain3d: boolean;
+    onToggleTerrain3d: () => void;
     selectedAdminCountry: string | null;
     onSelectAdminCountry: (country: string | null) => void;
     activeTool: MapTool;
@@ -56,16 +62,27 @@ const trace = (button: HTMLElement) => {
 const Overlay = ({
     onToolChange, onLayerChange, measurement, onClearMeasurement,
     currentLang, onLangChange, translations, currentLayer,
-    showGraticules, onToggleGraticules, showLabels, onToggleLabels, showBorders, onToggleBorders,
+    showGraticules, onToggleGraticules, showLabels, onToggleLabels, showBorders, onToggleBorders, terrain3d, onToggleTerrain3d,
     selectedAdminCountry, onSelectAdminCountry, activeTool, globe, onToggleGlobe,
     onLocationSelect, onZoomIn, onZoomOut, onLocateMe
 }: OverlayProps) => {
     const [showLayers, setShowLayers] = useState(false);
+    // one panel at a time: opening the menu closes search and language, and they close the menu
+    const [topBarClose, setTopBarClose] = useState(0);
+    const closeLayers = useCallback(() => setShowLayers(false), []);
     const [uiVisible, setUiVisible] = useState(true);
     const [isFullscreen, setIsFullscreen] = useState(false);
     // the closed dock's width, measured from its buttons: "auto" would be measured while the panel is still inside
     const [dockWidth, setDockWidth] = useState<number | null>(null);
     const measureDock = useCallback((row: HTMLDivElement | null) => { if (row) setDockWidth(row.offsetWidth); }, []);
+    // the open panel is as tall as what it holds, so an opened list grows the whole surface
+    const [panelHeight, setPanelHeight] = useState(500);
+    const measurePanel = useCallback((body: HTMLDivElement | null) => {
+        if (!body) return;
+        const observer = new ResizeObserver(() => setPanelHeight(body.offsetHeight + PANEL_CHROME));
+        observer.observe(body);
+        return () => observer.disconnect();
+    }, []);
 
     const { width: windowWidth, height: windowHeight } = useWindowSize();
     const isMobile = windowWidth < MOBILE_BREAKPOINT;
@@ -83,7 +100,7 @@ const Overlay = ({
     };
 
     const dockRef = useRef<HTMLDivElement>(null);
-    useOnClickOutside(dockRef, useCallback(() => setShowLayers(false), []));
+    useOnClickOutside(dockRef, closeLayers);
 
     // the ruler button also clears a finished measurement, whose distance is written on the map
     const ruling = activeTool === 'measure-distance' || Boolean(measurement);
@@ -91,7 +108,10 @@ const Overlay = ({
     const onDark = MAP_STYLES[currentLayer].isDark || globe;
 
     const toggleLayers = () => {
-        if (!showLayers) onToolChange(null);
+        if (!showLayers) {
+            onToolChange(null);
+            setTopBarClose(n => n + 1);
+        }
         setShowLayers(!showLayers);
     };
 
@@ -113,6 +133,8 @@ const Overlay = ({
                             onLangChange={onLangChange}
                             onSelect={onLocationSelect}
                             phoneWidth={isMobile ? windowWidth - 88 : null}
+                            closeSignal={topBarClose}
+                            onOpen={closeLayers}
                         />
                     </motion.div>
                 )}
@@ -164,8 +186,7 @@ const Overlay = ({
                     )}
                 </AnimatePresence>
 
-                <motion.div
-                    className="control-group glass"
+                <Capsule
                     initial={false}
                     animate={{ height: uiVisible && !isMobile ? 92 : 48 }}
                     transition={springs.liquid}
@@ -194,24 +215,30 @@ const Overlay = ({
                     >
                         {uiVisible ? <EyeOff size={22} /> : <Eye size={22} />}
                     </button>
-                </motion.div>
+                </Capsule>
             </div>
 
             {/* BOTTOM CENTER: the dock grows into the layer panel */}
             <AnimatePresence>
                 {uiVisible && (
-                    <div className="dock-wrapper" ref={dockRef}>
+                    <motion.div
+                        className="dock-wrapper"
+                        ref={dockRef}
+                        initial={{ y: 80, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: 80, opacity: 0 }}
+                        transition={springs.liquid}
+                    >
+                        {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
+                        <LiquidSurface target={dockRef} maxRadius={32} pressable=".dock-btn, .dock-center-btn" />
                         <motion.div
-                            className="morphing-dock glass"
-                            initial={{ y: 80, opacity: 0 }}
+                            className="morphing-dock"
+                            initial={false}
                             animate={{
-                                y: 0,
-                                opacity: 1,
-                                width: showLayers ? Math.min(PANEL.width, windowWidth - 32) : dockWidth ?? 'auto',
-                                height: showLayers ? Math.min(PANEL.height, windowHeight - 48) : 54,
+                                width: showLayers ? Math.min(PANEL_WIDTH, windowWidth - 32) : dockWidth ?? 'auto',
+                                height: showLayers ? Math.min(panelHeight, windowHeight - 48) : 54,
                                 borderRadius: showLayers ? 32 : 27
                             }}
-                            exit={{ y: 80, opacity: 0 }}
                             // opening rises first and then widens; closing narrows first and then sinks
                             transition={{
                                 ...springs.liquid,
@@ -230,6 +257,7 @@ const Overlay = ({
                                         exit={{ opacity: 0, transition: { duration: 0.1 } }}
                                         transition={{ duration: 0.25, delay: 0.1 }}
                                     >
+                                        <div ref={measurePanel}>
                                         <div className="panel-header">{translations.ui.mapLayers}</div>
                                             <LayerMenu
                                                 activeLayer={currentLayer}
@@ -240,11 +268,14 @@ const Overlay = ({
                                                 onToggleLabels={onToggleLabels}
                                                 showBorders={showBorders}
                                                 onToggleBorders={onToggleBorders}
+                                                terrain3d={terrain3d}
+                                                onToggleTerrain3d={onToggleTerrain3d}
                                                 translations={translations}
                                                 language={currentLang}
                                                 selectedAdminCountry={selectedAdminCountry}
                                                 onSelectAdminCountry={onSelectAdminCountry}
                                             />
+                                        </div>
                                     </motion.div>
                                 ) : (
                                     <motion.div
@@ -296,7 +327,7 @@ const Overlay = ({
                                 </AnimatePresence>
                             </button>
                         </motion.div>
-                    </div>
+                    </motion.div>
                 )}
             </AnimatePresence>
 

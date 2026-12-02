@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
 import { ChevronDown, Check } from 'lucide-react';
 import './LayerMenu.css';
 import { springs, stagger } from '../../utils/animations';
 import { MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
 import { COUNTRIES } from '../../utils/countries';
+import { useOnClickOutside } from '../../hooks/useOnClickOutside';
 import type { Translation } from '../../utils/translations';
 
 interface LayerMenuProps {
@@ -16,6 +17,8 @@ interface LayerMenuProps {
     onToggleLabels: () => void;
     showBorders: boolean;
     onToggleBorders: () => void;
+    terrain3d: boolean;
+    onToggleTerrain3d: () => void;
     translations: Translation;
     language: string;
     selectedAdminCountry: string | null;
@@ -24,8 +27,6 @@ interface LayerMenuProps {
 
 const STYLE_IDS = Object.keys(MAP_STYLES) as MapStyleId[];
 
-const TRIGGER_HEIGHT = 52;
-const DROPDOWN_OPEN_HEIGHT = 300;
 
 const SWIPE_PX = 8;
 
@@ -107,6 +108,7 @@ const LayerMenu = ({
     showGraticules, onToggleGraticules,
     showLabels, onToggleLabels,
     showBorders, onToggleBorders,
+    terrain3d, onToggleTerrain3d,
     translations, language, selectedAdminCountry, onSelectAdminCountry
 }: LayerMenuProps) => {
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -119,6 +121,12 @@ const LayerMenu = ({
         onSelectAdminCountry(code);
         setDropdownOpen(false);
     };
+    // touching anything else in the panel (the switch, a toggle) closes the list
+    const dropdown = useRef<HTMLDivElement>(null);
+    useOnClickOutside(dropdown, useCallback(() => setDropdownOpen(false), []));
+    const selectedName = countries.find(c => c.code === selectedAdminCountry)?.name;
+    // "None" is offered only when there is something to clear; the trigger already says it otherwise
+    const options = selectedName ? [{ code: null, name: t.none }, ...countries] : countries;
 
     return (
         <motion.div className="layer-menu-container" variants={stagger.parent} initial="initial" animate="animate">
@@ -131,20 +139,34 @@ const LayerMenu = ({
                 {/* the switch reads "Hide Labels", so it is on while labels are hidden */}
                 <Toggle label={t.labels} isOn={!showLabels} onToggle={onToggleLabels} />
                 <Toggle label={t.borders} isOn={showBorders} onToggle={onToggleBorders} />
+                {/* relief in 3D (tilt and turn the map) exists only on the topographic map */}
+                <AnimatePresence initial={false}>
+                    {activeLayer === 'topographic' && (
+                        <motion.div
+                            key="terrain3d"
+                            className="toggle-reveal"
+                            variants={{ hidden: { height: 0, opacity: 0 }, shown: { height: 'auto', opacity: 1 } }}
+                            initial="hidden"
+                            animate="shown"
+                            exit="hidden"
+                            transition={springs.liquid}
+                        >
+                            <Toggle label={t.terrain3d} isOn={terrain3d} onToggle={onToggleTerrain3d} />
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </div>
 
             <div className="glass-divider" />
 
             <motion.div variants={stagger.child} className="dropdown-section">
                 <span className="section-label">{t.administrativeRegions}</span>
-                {/* the trigger holds its place; the surface around it grows upwards into the list */}
-                <div className="custom-dropdown">
-                    <motion.div
-                        className={`dropdown-surface ${dropdownOpen ? 'is-open' : ''}`}
-                        initial={false}
-                        animate={{ height: dropdownOpen ? DROPDOWN_OPEN_HEIGHT : TRIGGER_HEIGHT, borderRadius: dropdownOpen ? 24 : 26 }}
-                        transition={springs.liquid}
-                    >
+                {/* the list opens in the panel's flow below the trigger; the panel grows to show it */}
+                <div ref={dropdown} className={`custom-dropdown ${dropdownOpen ? 'is-open' : ''}`}>
+                        <button type="button" className="dropdown-trigger" aria-expanded={dropdownOpen} onClick={() => setDropdownOpen(open => !open)}>
+                            <span>{selectedName ?? t.none}</span>
+                            <ChevronDown size={16} className="dropdown-chevron" />
+                        </button>
                         <AnimatePresence initial={false}>
                             {dropdownOpen && (
                                 <motion.div
@@ -155,7 +177,7 @@ const LayerMenu = ({
                                     animate="animate"
                                     exit={{ opacity: 0, transition: { duration: 0.1 } }}
                                 >
-                                    {[{ code: null, name: t.none }, ...countries].map(country => (
+                                    {options.map(country => (
                                         <motion.button
                                             key={country.code ?? 'none'}
                                             variants={stagger.child}
@@ -172,11 +194,6 @@ const LayerMenu = ({
                                 </motion.div>
                             )}
                         </AnimatePresence>
-                        <button type="button" className="dropdown-trigger" aria-expanded={dropdownOpen} onClick={() => setDropdownOpen(open => !open)}>
-                            <span>{countries.find(c => c.code === selectedAdminCountry)?.name ?? t.none}</span>
-                            <ChevronDown size={16} className="dropdown-chevron" />
-                        </button>
-                    </motion.div>
                 </div>
             </motion.div>
         </motion.div>

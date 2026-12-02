@@ -19,6 +19,7 @@ export interface Translation {
         selectCountry: string;
         none: string;
         rain: string;
+        terrain3d: string;
     };
     ui: {
         measurement: string;
@@ -86,7 +87,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
         },
         layers: {
             political: 'Political',
-            satellite: 'Satellite'
+            satellite: 'Satellite',
+            topographic: 'Topographic'
         },
         overlays: {
             graticules: 'Grid',
@@ -95,7 +97,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             administrativeRegions: 'Administrative Regions',
             selectCountry: 'Select Country',
             none: 'None',
-            rain: 'Rain'
+            rain: 'Rain',
+            terrain3d: '3D terrain'
         },
         ui: {
             measurement: 'Measurement',
@@ -160,7 +163,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
         },
         layers: {
             political: 'Политическа',
-            satellite: 'Сателитна'
+            satellite: 'Сателитна',
+            topographic: 'Топографска'
         },
         overlays: {
             graticules: 'Мрежа',
@@ -169,7 +173,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             administrativeRegions: 'Административни Области',
             selectCountry: 'Избери Държава',
             none: 'Няма',
-            rain: 'Дъжд'
+            rain: 'Дъжд',
+            terrain3d: '3D релеф'
         },
         ui: {
             measurement: 'Измерване',
@@ -234,7 +239,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
         },
         layers: {
             political: 'Politica',
-            satellite: 'Satellite'
+            satellite: 'Satellite',
+            topographic: 'Topografica'
         },
         overlays: {
             graticules: 'Reticolo',
@@ -243,7 +249,8 @@ export const translations: Record<SupportedLanguage, Translation> = {
             administrativeRegions: 'Regioni Amministrative',
             selectCountry: 'Seleziona Paese',
             none: 'Nessuno',
-            rain: 'Pioggia'
+            rain: 'Pioggia',
+            terrain3d: 'Rilievo 3D'
         },
         ui: {
             measurement: 'Misurazione',

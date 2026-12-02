@@ -1,13 +1,14 @@
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
-export type MapStyleId = 'political' | 'satellite';
+export type MapStyleId = 'political' | 'satellite' | 'topographic';
 export type MapLanguage = 'en' | 'bg' | 'it';
 
 // order is the order of the segmented control
 export const MAP_STYLES: Record<MapStyleId, { isDark: boolean }> = {
     political: { isDark: false },
-    satellite: { isDark: true }
+    satellite: { isDark: true },
+    topographic: { isDark: false }
 };
 
 /** credit lines; a part with a link is shown as one (EOX asks for theirs to link) */
@@ -16,6 +17,10 @@ export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> 
     satellite: [
         { text: 'EOxCloudless 2024', href: 'https://cloudless.eox.at' },
         { text: ' by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024) · Esri, Maxar, Earthstar Geographics · © OpenStreetMap' }
+    ],
+    topographic: [
+        { text: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' },
+        { text: ' · © OpenStreetMap · OpenMapTiles · OpenFreeMap' }
     ]
 };
 
@@ -27,6 +32,9 @@ const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
 // aerial photos for streets and buildings
 const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// keyless Terrarium DEM tiles (global coverage up to z12)
+const DEM_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+const DEM_SOURCE = { type: 'raster-dem' as const, tiles: [DEM_TILES], tileSize: 512, maxzoom: 12, encoding: 'terrarium' as const };
 /** the detail photos take over from the mosaic between these zooms */
 const DETAIL_FROM = 11.5;
 const DETAIL_FULL = 13;
@@ -41,7 +49,8 @@ const TINTS_HOVER = ['#fce5d0', '#e5efc8', '#fbefc4', '#e8def2', '#f9d4db', '#ca
 /** label and line colours that depend on the basemap underneath */
 export const INK: Record<MapStyleId, { text: string; halo: string; water: string; border: string; background: string; grid: string }> = {
     political: { text: '#2a2733', halo: 'rgba(255,255,255,0.9)', water: '#2f6f9f', border: '#6d5f78', background: LAND, grid: '#3a3550' },
-    satellite: { text: '#ffffff', halo: 'rgba(0,0,0,0.75)', water: '#cfe8ff', border: '#ffffff', background: '#0a1420', grid: '#ffffff' }
+    satellite: { text: '#ffffff', halo: 'rgba(0,0,0,0.75)', water: '#cfe8ff', border: '#ffffff', background: '#0a1420', grid: '#ffffff' },
+    topographic: { text: '#23202a', halo: 'rgba(255,255,255,0.92)', water: '#235f8e', border: '#5c4b5e', background: '#c8dca8', grid: '#3a3550' }
 };
 
 const tint = (set: string[]): ExpressionSpecification =>
@@ -81,8 +90,8 @@ const road = (id: string, classes: string[], minzoom: number, color: string, wid
     paint: { 'line-color': color, 'line-width': zoomed(...widths) }
 });
 
-/** everything the satellite imagery fully covers; hidden once it has faded in */
-const politicalLayers: LayerSpecification[] = [
+/** political-only fills; covered by topographic elevation tints and satellite imagery */
+const politicalBaseLayers: LayerSpecification[] = [
     {
         id: 'country-fill', type: 'fill', source: 'countries',
         paint: {
@@ -97,7 +106,58 @@ const politicalLayers: LayerSpecification[] = [
     land('land-ice', 'landcover', is('class', 'ice'), '#ffffff', 0, 0.85),
     land('land-wood', 'landcover', oneOf('class', 'wood', 'grass'), '#d3e6c2', 7, 0.6),
     land('land-park', 'park', null, '#c9e3b8', 8, 0.5),
-    land('land-residential', 'landuse', is('class', 'residential'), '#e9e2d6', 9, 0.8),
+    land('land-residential', 'landuse', is('class', 'residential'), '#e9e2d6', 9, 0.8)
+];
+
+/** atlas hypsometric relief + shaded slopes; stay hidden outside topographic so no DEM tiles load */
+export const TOPO_HILLSHADE_EXAGGERATION = 0.45;
+export const TERRAIN_SOURCE_ID = 'terrain';
+export const TERRAIN_EXAGGERATION = 1.5;
+
+const topographicLayers: LayerSpecification[] = [
+    {
+        id: 'topo-relief', type: 'color-relief', source: 'dem',
+        layout: { visibility: 'none' },
+        paint: {
+            'color-relief-color': [
+                'interpolate', ['linear'], ['elevation'],
+                -100, '#8fb889',
+                0, '#a8cd96',
+                120, '#c0dba2',
+                280, '#d7e5af',
+                550, '#eae7b8',
+                900, '#edd6a1',
+                1350, '#e5bc85',
+                2000, '#d79e6c',
+                2800, '#c2815a',
+                3700, '#aa6d50',
+                4600, '#9e6854',
+                5150, '#c7b4a8',
+                5700, '#ede9e5',
+                6800, '#ffffff'
+            ],
+            'color-relief-opacity': 0,
+            'color-relief-opacity-transition': { duration: 600, delay: 0 }
+        }
+    },
+    {
+        id: 'topo-hillshade', type: 'hillshade', source: 'dem',
+        layout: { visibility: 'none' },
+        paint: {
+            // igor leaves flat plains untouched and fades cleanly to transparent at exaggeration 0
+            'hillshade-method': 'igor',
+            'hillshade-illumination-direction': 315,
+            'hillshade-illumination-anchor': 'map',
+            'hillshade-shadow-color': 'rgba(42, 52, 74, 0.58)',
+            'hillshade-highlight-color': 'rgba(255, 250, 234, 0.45)',
+            'hillshade-exaggeration': 0,
+            'hillshade-exaggeration-transition': { duration: 600, delay: 0 }
+        }
+    }
+];
+
+/** vector features shared by the political and topographic basemaps; covered by satellite imagery */
+const featureLayers: LayerSpecification[] = [
     {
         id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
         filter: ['!=', ['get', 'brunnel'], 'tunnel'],
@@ -125,7 +185,10 @@ const politicalLayers: LayerSpecification[] = [
     road('road-major', ['motorway', 'trunk', 'primary'], 6, '#f2c078', [6, 0.5, 10, 1.8, 16, 10])
 ];
 
-export const POLITICAL_LAYER_IDS = politicalLayers.map(layer => layer.id);
+export const POLITICAL_BASE_LAYER_IDS = politicalBaseLayers.map(layer => layer.id);
+export const TOPO_LAYER_IDS = topographicLayers.map(layer => layer.id);
+export const FEATURE_LAYER_IDS = featureLayers.map(layer => layer.id);
+export const POLITICAL_LAYER_IDS = [...POLITICAL_BASE_LAYER_IDS, ...FEATURE_LAYER_IDS];
 
 const BORDER_WIDTH = zoomed(1, 0.7, 6, 1.5, 10, 2.2);
 
@@ -215,13 +278,18 @@ export const mapStyle: StyleSpecification = {
         countries: { type: 'geojson', data: '/data/countries.json', promoteId: 'iso' },
         'satellite-overview': { type: 'raster', tiles: [IMAGERY_OVERVIEW], tileSize: 256, maxzoom: 13 },
         satellite: { type: 'raster', tiles: [IMAGERY_DETAIL], tileSize: 256, maxzoom: 19 },
+        // separate DEM sources for 2D relief/hillshade and 3D terrain mesh, as MapLibre recommends
+        dem: { ...DEM_SOURCE },
+        [TERRAIN_SOURCE_ID]: { ...DEM_SOURCE },
         graticule: { type: 'geojson', data: graticule() },
         admin: { type: 'geojson', data: EMPTY },
         ruler: { type: 'geojson', data: EMPTY }
     },
     layers: [
         { id: 'background', type: 'background', paint: { 'background-color': LAND } },
-        ...politicalLayers,
+        ...politicalBaseLayers,
+        ...topographicLayers,
+        ...featureLayers,
         // each drawn only over the zooms where it shows
         { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', maxzoom: DETAIL_FULL, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
         { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },

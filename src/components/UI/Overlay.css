@@ -44,6 +44,20 @@
     backdrop-filter: var(--glass-blur);
 }
 
+/* open over the map's labels the glass thickens, all of it at once, so the row and the results are one colour */
+.top-bar-glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.22);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.top-bar-glass.is-open::before {
+    opacity: 1;
+}
+
 .top-bar-shadow,
 .top-bar-edge {
     position: absolute;
@@ -113,32 +127,38 @@
     transition-duration: 0.15s;
 }
 
-/* A press swells the shape under the finger. Inside a capsule (the dock, the map buttons) the pressed
-   part grows a glass bead that reaches just past the capsule's edge, so it bulges out of the body
-   without leaving it, and springs back when let go. */
-.zoom-btn,
-.dock-btn,
-.dock-center-btn {
-    isolation: isolate;
-}
-
-.dock-btn {
-    position: relative;
-}
-
-.zoom-btn::after,
-.dock-btn::after,
-.dock-center-btn::after {
-    content: '';
+/* The glass of the capsules and the dock (LiquidSurface): drawn from an outline that a press swells
+   under the finger, with its shadow below and its lit rim above. It sits behind the buttons, with
+   room around the shape for the swell and the shadow. */
+.liquid-surface {
     position: absolute;
-    inset: 0;
+    top: -12px;
+    left: -12px;
     z-index: -1;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.62);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 18px -8px rgba(15, 16, 32, 0.45);
-    opacity: 0;
-    scale: 0.7;
-    transition: scale 0.55s var(--ease-spring), opacity 0.4s ease;
+    pointer-events: none;
+}
+
+.liquid-surface > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+}
+
+.liquid-glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+}
+
+.liquid-shadow {
+    fill: rgba(15, 16, 32, 0.2);
+    filter: blur(10px);
+    translate: 0 8px;
+}
+
+.liquid-edge {
+    fill: rgba(255, 255, 255, 0.8);
 }
 
 .zoom-btn:active,
@@ -146,14 +166,6 @@
 .dock-center-btn:active {
     scale: 1.06;
     transition-duration: 0.15s;
-}
-
-.zoom-btn:active::after,
-.dock-btn:active::after,
-.dock-center-btn:active::after {
-    opacity: 1;
-    scale: 1.16;
-    transition-duration: 0.22s, 0.08s;
 }
 
 .search-icon {
@@ -187,8 +199,6 @@
 
 .search-dropdown {
     border-top: 1px solid var(--hairline);
-    /* thicker than the glass above it: the map's labels must not read through the results */
-    background: rgba(255, 255, 255, 0.72);
 }
 
 .search-message {
@@ -399,6 +409,8 @@
     padding: 2px 0;
     box-sizing: border-box;
     border-radius: 24px;
+    position: relative;
+    isolation: isolate;
 }
 
 .control-group .zoom-btn + .zoom-btn::before {
@@ -455,6 +467,7 @@
 /* ---------- bottom centre: dock that grows into the layer panel ---------- */
 .dock-wrapper {
     position: absolute;
+    isolation: isolate;
     bottom: 24px;
     left: 50%;
     translate: -50% 0;
@@ -467,7 +480,6 @@
     align-items: flex-start;
     justify-content: center;
     overflow: hidden;
-    box-shadow: var(--glass-edge), var(--shadow-floating);
 }
 
 .dock-buttons {

@@ -16,6 +16,7 @@ export interface MapContainerProps {
     selectedAdminCountry: string | null;
     currentLang: MapLanguage;
     globe: boolean;
+    terrain3d?: boolean;
 }
 
 export interface MapRef {
@@ -28,7 +29,7 @@ export interface MapRef {
 }
 
 const MapContainer = forwardRef<MapRef, MapContainerProps>((props, ref) => {
-    const { activeLayer, showGraticules, showLabels, showBorders, selectedAdminCountry, currentLang, globe } = props;
+    const { activeLayer, showGraticules, showLabels, showBorders, selectedAdminCountry, currentLang, globe, terrain3d = false } = props;
     const container = useRef<HTMLDivElement>(null);
     const controller = useRef<MapController | null>(null);
     const [loaded, setLoaded] = useState(false);
@@ -71,6 +72,7 @@ const MapContainer = forwardRef<MapRef, MapContainerProps>((props, ref) => {
     useEffect(() => { if (loaded) controller.current?.setAdminCountry(selectedAdminCountry); }, [loaded, selectedAdminCountry]);
     useEffect(() => { if (loaded) controller.current?.setLanguage(currentLang); }, [loaded, currentLang]);
     useEffect(() => { if (loaded) controller.current?.setGlobe(globe); }, [loaded, globe]);
+    useEffect(() => { if (loaded) controller.current?.setTerrain3D(terrain3d); }, [loaded, terrain3d]);
 
     return <div ref={container} className={`map-container ${loaded ? 'is-loaded' : ''}`} />;
 });

@@ -55,6 +55,8 @@ function indexPlaceFile(file: PlaceFile, source: string) {
     const fresh: GeoLocation[] = [];
     for (const [country, rows] of Object.entries(file)) {
         rows.forEach(([name, lat, lng, population, extra = {}], i) => {
+            // GeoNames keeps places that no longer exist as "(former) ...": nothing to find on today's map
+            if (name.startsWith('(')) return;
             const known = extra.cap ? capitals.get(country) : undefined;
             if (known) {
                 // already indexed under its English name: only the names it lacked are added
