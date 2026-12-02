@@ -8,7 +8,9 @@ export interface GeoLocation {
     nameBg?: string;
     nameIt?: string;
     alternateNames?: string[];
-    type: 'country' | 'capital' | 'city' | 'town' | 'village' | 'landmark';
+    type: 'country' | 'capital' | 'city' | 'town' | 'village' | 'landmark' | 'street' | 'district';
+    /** where in the country it is (a street's quarter and city), for places found online */
+    context?: string;
     countryCode?: string;
     lat: number;
     lng: number;
@@ -21,7 +23,7 @@ export interface SearchResult extends GeoLocation {
 }
 
 export type SearchRequest =
-    | { type: 'search'; id: number; query: string; limit: number }
+    | { type: 'search'; id: number; query: string; limit: number; lang: string }
     | { type: 'view'; lat: number; lng: number; zoom: number };
 
 export type SearchResponse =
@@ -54,13 +56,13 @@ export function initializeSearchEngine(): Promise<void> {
 
 /**
  * Results arrive through the callback at once from what is indexed, and again each time more
- * data is indexed (the city tiers at startup, the villages of the country in view). A newer
- * search cancels older ones.
+ * data is indexed (the city tiers at startup, the villages of the country in view) and when the
+ * streets and quarters found online arrive. A newer search cancels older ones.
  */
-export function searchPlaces(query: string, limit: number, callback: (results: SearchResult[]) => void) {
+export function searchPlaces(query: string, limit: number, lang: string, callback: (results: SearchResult[]) => void) {
     const id = ++latestId;
     onResults = callback;
-    void initializeSearchEngine().then(() => worker?.postMessage({ type: 'search', id, query, limit } satisfies SearchRequest));
+    void initializeSearchEngine().then(() => worker?.postMessage({ type: 'search', id, query, limit, lang } satisfies SearchRequest));
 }
 
 /** tells the worker where the map is, so a search can include the villages of that country */

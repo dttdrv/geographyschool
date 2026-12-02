@@ -26,6 +26,8 @@ export const STATIC_ICON_NAMES = [
     'town',
     'village',
     'landmark',
+    'street',
+    'district',
     'spinner',
 ] as const;
 
@@ -102,7 +104,13 @@ export const STATIC_ICONS: Record<StaticIconName, readonly StaticPath[]> = {
         { d: 'M17.5 9.5 L17.5 20.5' },
         { d: 'M3.5 20.5 L20.5 20.5' },
     ],
-    city: MAP_PIN_PATHS,
+    // a skyline: two towers and a low block on one ground line
+    city: [
+        { d: 'M4 20 L4 10.5 C4 9.67 4.67 9 5.5 9 L8.5 9 C9.33 9 10 9.67 10 10.5 L10 20', body: true },
+        { d: 'M10 20 L10 5.5 C10 4.67 10.67 4 11.5 4 L14.5 4 C15.33 4 16 4.67 16 5.5 L16 20', body: true },
+        { d: 'M16 20 L16 13.5 C16 12.67 16.67 12 17.5 12 L18.5 12 C19.33 12 20 12.67 20 13.5 L20 20' },
+        { d: 'M3 20 L21 20' },
+    ],
     town: [
         { d: 'M3.5 11 L12 4 L20.5 11' },
         { d: 'M6 9.5 L6 18.5 C6 19.6 6.9 20.5 8 20.5 L16 20.5 C17.1 20.5 18 19.6 18 18.5 L18 9.5', body: true },
@@ -111,6 +119,21 @@ export const STATIC_ICONS: Record<StaticIconName, readonly StaticPath[]> = {
     village: [
         { d: 'M12 3.5 L17.5 11 L14.5 11 L19.5 17 L4.5 17 L9.5 11 L6.5 11 Z', body: true },
         { d: 'M12 17 L12 20.5' },
+    ],
+    // a road running into the distance, its centre line dashed
+    street: [
+        { d: 'M9.5 3.5 L5 20.5' },
+        { d: 'M14.5 3.5 L19 20.5' },
+        { d: 'M12 4.5 L12 6.5' },
+        { d: 'M12 10 L12 13' },
+        { d: 'M12 16.5 L12 20' },
+    ],
+    // a quarter (kvartal): four blocks between its streets
+    district: [
+        { d: 'M6.5 4 L9 4 C9.83 4 10.5 4.67 10.5 5.5 L10.5 8.5 C10.5 9.33 9.83 10 9 10 L5.5 10 C4.67 10 4 9.33 4 8.5 L4 6.5 C4 5.12 5.12 4 6.5 4 Z', body: true },
+        { d: 'M15 4 L17.5 4 C18.88 4 20 5.12 20 6.5 L20 8.5 C20 9.33 19.33 10 18.5 10 L15 10 C14.17 10 13.5 9.33 13.5 8.5 L13.5 5.5 C13.5 4.67 14.17 4 15 4 Z', body: true },
+        { d: 'M5.5 14 L9 14 C9.83 14 10.5 14.67 10.5 15.5 L10.5 18.5 C10.5 19.33 9.83 20 9 20 L6.5 20 C5.12 20 4 18.88 4 17.5 L4 15.5 C4 14.67 4.67 14 5.5 14 Z', body: true },
+        { d: 'M15 14 L18.5 14 C19.33 14 20 14.67 20 15.5 L20 17.5 C20 18.88 18.88 20 17.5 20 L15 20 C14.17 20 13.5 19.33 13.5 18.5 L13.5 15.5 C13.5 14.67 14.17 14 15 14 Z', body: true },
     ],
     landmark: [
         { d: 'M3 19.5 L9.5 6.5 L14 14.5 L16.5 10.5 L21 19.5 Z', body: true },

@@ -1,17 +1,19 @@
 import { memo, useEffect, useId, type RefObject } from 'react';
-import { motion, animate, useMotionValue, useTransform } from 'framer-motion';
+import { motion, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import { swellPath } from '../../utils/liquid';
 
-/** room around the shape for the swell and the shadow */
-const PAD = 12;
+/** room around the shape for the swell and the shadow (the .liquid-surface offset) */
+export const PAD = 12;
 /** how far a pressed part swells */
-const PRESS_GROW = 3;
+export const PRESS_GROW = 3;
 
 interface LiquidSurfaceProps {
     /** the element whose box the glass fills; the surface sits at that box's top left */
     target: RefObject<HTMLElement | null>;
     /** corner radius when the box is large; a small box is a pill */
     maxRadius?: number;
+    /** a corner radius that changes as the box morphs; wins over maxRadius */
+    radius?: MotionValue<number>;
     /** the buttons whose press swells the glass under them */
     pressable: string;
 }
@@ -20,13 +22,13 @@ interface LiquidSurfaceProps {
  * The glass of a capsule, drawn as an outline so a press can swell the part under the finger:
  * a clipped glass layer, an SVG shadow below it and a lit rim above, all from one path.
  */
-const LiquidSurface = ({ target, maxRadius = Infinity, pressable }: LiquidSurfaceProps) => {
-    const rim = useId();
+const LiquidSurface = ({ target, maxRadius = Infinity, radius, pressable }: LiquidSurfaceProps) => {
     const width = useMotionValue(0), height = useMotionValue(0);
     const px = useMotionValue(0), py = useMotionValue(0), reach = useMotionValue(0), grow = useMotionValue(0);
-    const outline = useTransform([width, height, px, py, grow, reach], ([w, h, x, y, g, r]: number[]) =>
-        swellPath(PAD, PAD, w, h, Math.min(maxRadius, w / 2, h / 2), x + PAD, y + PAD, g, r));
-    const clip = useTransform(outline, d => `path('${d}')`);
+    const fixedRadius = useMotionValue(maxRadius);
+    const corner = radius ?? fixedRadius;
+    const outline = useTransform([width, height, px, py, grow, reach, corner], ([w, h, x, y, g, r, c]: number[]) =>
+        swellPath(PAD, PAD, w, h, Math.min(c, w / 2, h / 2), x + PAD, y + PAD, g, r));
     const wide = useTransform(width, w => `${w + 2 * PAD}px`);
     const tall = useTransform(height, h => `${h + 2 * PAD}px`);
 
@@ -65,14 +67,21 @@ const LiquidSurface = ({ target, maxRadius = Infinity, pressable }: LiquidSurfac
         };
     }, [target, pressable, width, height, px, py, reach, grow]);
 
+    return <LiquidGlass outline={outline} width={wide} height={tall} />;
+};
+
+/** glass clipped to an outline, its shadow below and its lit rim above; sized with room around it */
+export const LiquidGlass = ({ outline, width, height }: { outline: MotionValue<string>; width: MotionValue<string> | string; height: MotionValue<string> | string }) => {
+    const rim = useId();
+    const clip = useTransform(outline, d => `path('${d}')`);
     return (
         <div className="liquid-surface" aria-hidden="true">
-            <motion.svg className="liquid-shadow" style={{ width: wide, height: tall }}>
+            <motion.svg className="liquid-shadow" style={{ width, height }}>
                 <motion.path d={outline} />
             </motion.svg>
-            <motion.div className="liquid-glass" style={{ width: wide, height: tall, clipPath: clip }} />
+            <motion.div className="liquid-glass" style={{ width, height, clipPath: clip }} />
             {/* the lit rim: the filled outline minus itself shrunk by a pixel */}
-            <motion.svg className="liquid-edge" style={{ width: wide, height: tall }}>
+            <motion.svg className="liquid-edge" style={{ width, height }}>
                 <defs>
                     <filter id={rim} x="-5%" y="-5%" width="110%" height="110%">
                         <feMorphology in="SourceAlpha" operator="erode" radius="1" result="inside" />

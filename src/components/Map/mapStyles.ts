@@ -11,20 +11,32 @@ export const MAP_STYLES: Record<MapStyleId, { isDark: boolean }> = {
     topographic: { isDark: false }
 };
 
-/** credit lines; a part with a link is shown as one (EOX asks for theirs to link) */
+/** credit lines; a part with a link is shown as one (EOX and OGD providers ask for links) */
 export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> = {
-    political: [{ text: '© OpenStreetMap · OpenMapTiles · OpenFreeMap · Natural Earth' }],
+    political: [{ text: '© OpenStreetMap · OpenMapTiles · OpenFreeMap' }],
     satellite: [
         { text: 'EOxCloudless 2024', href: 'https://cloudless.eox.at' },
         { text: ' by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024) · Esri, Maxar, Earthstar Geographics · © OpenStreetMap' }
     ],
     topographic: [
+        { text: '© OpenTopoMap', href: 'https://opentopomap.org' },
+        { text: ' (CC-BY-SA) · ' },
+        { text: '© swisstopo', href: 'https://www.swisstopo.admin.ch' },
+        { text: ' · ' },
+        { text: '© IGN', href: 'https://www.ign.fr' },
+        { text: ' · ' },
+        { text: 'basemap.at', href: 'https://www.basemap.at' },
+        { text: ' (CC BY 4.0) · ' },
+        { text: 'USGS', href: 'https://www.usgs.gov/programs/national-geospatial-program/national-map' },
+        { text: ' · ' },
+        { text: 'BGMountains', href: 'https://kade.si' },
+        { text: ' (CC BY-SA 4.0) · ' },
         { text: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' },
-        { text: ' · © OpenStreetMap · OpenMapTiles · OpenFreeMap' }
+        { text: ' · © OpenStreetMap' }
     ]
 };
 
-// keyless sources: OpenFreeMap (vector tiles + glyphs), EOX and Esri imagery, bundled Natural Earth polygons
+// keyless sources: OpenFreeMap (vector tiles + glyphs), EOX and Esri imagery, Mapterhorn DEM, and open topographic services
 const TILES = 'https://tiles.openfreemap.org/planet';
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 // a cloud-free 2024 Sentinel-2 mosaic: even colour from space down to towns (10 m pixels, so it ends at zoom 13);
@@ -33,28 +45,42 @@ const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_
 // aerial photos for streets and buildings
 const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 // keyless Terrarium DEM tiles (global coverage up to z12)
-const DEM_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
-const DEM_SOURCE = { type: 'raster-dem' as const, tiles: [DEM_TILES], tileSize: 512, maxzoom: 12, encoding: 'terrarium' as const };
+export const DEM_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+export const DEM_MAXZOOM = 12;
+const DEM_SOURCE = { type: 'raster-dem' as const, tiles: [DEM_TILES], tileSize: 512, maxzoom: DEM_MAXZOOM, encoding: 'terrarium' as const };
+
+// keyless worldwide + national topographic raster tile services
+const OTM_TILES = [
+    'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
+    'https://b.tile.opentopomap.org/{z}/{x}/{y}.png',
+    'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'
+];
+const SWISSTOPO_TILES = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg';
+const IGN_PLAN_TILES = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+const BASEMAP_AT_TILES = 'https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png';
+const USGS_TOPO_TILES = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
+const BGMOUNTAINS_TILES = 'https://bgmtile.kade.si/{z}/{x}/{y}.png';
+
 /** the detail photos take over from the mosaic between these zooms */
 const DETAIL_FROM = 11.5;
 const DETAIL_FULL = 13;
 
-const LAND = '#f5f1e8';
+/** zooms where worldwide OpenTopoMap and national topographic sheets fade in */
+const OTM_FROM = 5;
+const OTM_FULL = 6.5;
+const NATIONAL_TOPO_FROM = 9;
+const NATIONAL_TOPO_FULL = 10;
+
+// pure white land for political outline/contour exercises; sea stays blue
+const LAND = '#ffffff';
 const WATER = '#a8d4ee';
-// one tint per Natural Earth MAPCOLOR7 class, so neighbours never share a colour
-const TINTS = ['#fad4b0', '#d3e5a4', '#f9e59c', '#d8c8ea', '#f5b8c3', '#a6d9b4', '#eebba2'];
-// the same tints mixed 40% towards white
-const TINTS_HOVER = ['#fce5d0', '#e5efc8', '#fbefc4', '#e8def2', '#f9d4db', '#cae8d2', '#f5d6c7'];
 
 /** label and line colours that depend on the basemap underneath */
 export const INK: Record<MapStyleId, { text: string; halo: string; water: string; border: string; background: string; grid: string }> = {
-    political: { text: '#2a2733', halo: 'rgba(255,255,255,0.9)', water: '#2f6f9f', border: '#6d5f78', background: LAND, grid: '#3a3550' },
+    political: { text: '#2a2733', halo: 'rgba(255,255,255,0.94)', water: '#2f6f9f', border: '#6d5f78', background: LAND, grid: '#3a3550' },
     satellite: { text: '#ffffff', halo: 'rgba(0,0,0,0.75)', water: '#cfe8ff', border: '#ffffff', background: '#0a1420', grid: '#ffffff' },
-    topographic: { text: '#23202a', halo: 'rgba(255,255,255,0.92)', water: '#235f8e', border: '#5c4b5e', background: '#c8dca8', grid: '#3a3550' }
+    topographic: { text: '#24211d', halo: 'rgba(255,252,246,0.92)', water: '#235f8e', border: '#5c4b5e', background: '#e7ecdf', grid: '#3a3550' }
 };
-
-const tint = (set: string[]): ExpressionSpecification =>
-    ['match', ['get', 'color'], 1, set[0], 2, set[1], 3, set[2], 4, set[3], 5, set[4], 6, set[5], 7, set[6], LAND];
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -90,50 +116,52 @@ const road = (id: string, classes: string[], minzoom: number, color: string, wid
     paint: { 'line-color': color, 'line-width': zoomed(...widths) }
 });
 
-/** political-only fills; covered by topographic elevation tints and satellite imagery */
-const politicalBaseLayers: LayerSpecification[] = [
-    {
-        id: 'country-fill', type: 'fill', source: 'countries',
-        paint: {
-            // the country under the cursor is drawn in the lighter set
-            'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], tint(TINTS_HOVER), tint(TINTS)],
-            // the tint is drawn from simplified outlines, so it leaves before they would show
-            'fill-opacity': zoomed(6, 1, 8.5, 0),
-            // its edges are covered by the border lines and the water
-            'fill-antialias': false
-        }
-    },
-    land('land-ice', 'landcover', is('class', 'ice'), '#ffffff', 0, 0.85),
-    land('land-wood', 'landcover', oneOf('class', 'wood', 'grass'), '#d3e6c2', 7, 0.6),
-    land('land-park', 'park', null, '#c9e3b8', 8, 0.5),
-    land('land-residential', 'landuse', is('class', 'residential'), '#e9e2d6', 9, 0.8)
-];
+const topoRasterLayer = (id: string, minzoom: number): LayerSpecification => ({
+    id,
+    type: 'raster',
+    source: id,
+    minzoom,
+    layout: { visibility: 'none' },
+    paint: {
+        'raster-opacity': 0,
+        'raster-opacity-transition': { duration: 600, delay: 0 },
+        'raster-fade-duration': 200
+    }
+});
 
-/** atlas hypsometric relief + shaded slopes; stay hidden outside topographic so no DEM tiles load */
+/** atlas hypsometric relief + shaded slopes for low-zoom world view (z0-z7.5); stay hidden outside topographic */
+export const TOPO_RELIEF_OPACITY = 0.9;
 export const TOPO_HILLSHADE_EXAGGERATION = 0.45;
 export const TERRAIN_SOURCE_ID = 'terrain';
 export const TERRAIN_EXAGGERATION = 1.5;
 
-const topographicLayers: LayerSpecification[] = [
+export const BUILDING_3D_LAYER_ID = 'building-3d';
+export const BUILDING_3D_STYLE: Record<MapStyleId, { color: string; opacity: number }> = {
+    political: { color: '#e5e8ee', opacity: 0.92 },
+    satellite: { color: '#e4e7ec', opacity: 0.82 },
+    topographic: { color: '#d8d4cc', opacity: 0.85 }
+};
+
+const topographicOverviewLayers: LayerSpecification[] = [
     {
-        id: 'topo-relief', type: 'color-relief', source: 'dem',
+        id: 'topo-relief', type: 'color-relief', source: 'dem', maxzoom: 7.5,
         layout: { visibility: 'none' },
         paint: {
             'color-relief-color': [
                 'interpolate', ['linear'], ['elevation'],
-                -100, '#8fb889',
-                0, '#a8cd96',
-                120, '#c0dba2',
-                280, '#d7e5af',
-                550, '#eae7b8',
-                900, '#edd6a1',
-                1350, '#e5bc85',
-                2000, '#d79e6c',
-                2800, '#c2815a',
-                3700, '#aa6d50',
-                4600, '#9e6854',
-                5150, '#c7b4a8',
-                5700, '#ede9e5',
+                -100, '#a3c49b',
+                0, '#bdd8ab',
+                150, '#d0e2b7',
+                350, '#e1e8c3',
+                650, '#eee9c9',
+                1050, '#efddb5',
+                1550, '#e7c698',
+                2200, '#d8aa7d',
+                2950, '#c6916b',
+                3800, '#b68065',
+                4600, '#b59283',
+                5200, '#d6cbc4',
+                5800, '#f0eeeb',
                 6800, '#ffffff'
             ],
             'color-relief-opacity': 0,
@@ -141,22 +169,37 @@ const topographicLayers: LayerSpecification[] = [
         }
     },
     {
-        id: 'topo-hillshade', type: 'hillshade', source: 'dem',
+        id: 'topo-hillshade', type: 'hillshade', source: 'dem', maxzoom: 7.5,
         layout: { visibility: 'none' },
         paint: {
             // igor leaves flat plains untouched and fades cleanly to transparent at exaggeration 0
             'hillshade-method': 'igor',
             'hillshade-illumination-direction': 315,
             'hillshade-illumination-anchor': 'map',
-            'hillshade-shadow-color': 'rgba(42, 52, 74, 0.58)',
-            'hillshade-highlight-color': 'rgba(255, 250, 234, 0.45)',
+            'hillshade-shadow-color': 'rgba(42, 52, 74, 0.54)',
+            'hillshade-highlight-color': 'rgba(255, 250, 234, 0.42)',
             'hillshade-exaggeration': 0,
             'hillshade-exaggeration-transition': { duration: 600, delay: 0 }
         }
     }
 ];
 
-/** vector features shared by the political and topographic basemaps; covered by satellite imagery */
+/**
+ * Worldwide OpenTopoMap plus national topographic sheets strictly clipped to each country's bounds.
+ * Stacking order matters at shared alpine borders:
+ * - swisstopo sits above IGN France so Switzerland gets Swiss National Maps rather than IGN's abroad grey fill
+ * - basemap.at sits above swisstopo because its PNG tiles are transparent outside Austria
+ */
+const topographicRasterLayers: LayerSpecification[] = [
+    topoRasterLayer('topo-otm', OTM_FROM),
+    topoRasterLayer('topo-usgs', NATIONAL_TOPO_FROM),
+    topoRasterLayer('topo-bg', NATIONAL_TOPO_FROM),
+    topoRasterLayer('topo-ign', NATIONAL_TOPO_FROM),
+    topoRasterLayer('topo-swisstopo', NATIONAL_TOPO_FROM),
+    topoRasterLayer('topo-basemap-at', NATIONAL_TOPO_FROM)
+];
+
+/** vector features shared by the political map and the low-zoom topographic overview; covered by satellite and detailed topo rasters */
 const featureLayers: LayerSpecification[] = [
     {
         id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
@@ -174,21 +217,57 @@ const featureLayers: LayerSpecification[] = [
         filter: oneOf('class', 'stream', 'ditch', 'drain'),
         paint: { 'line-color': WATER, 'line-width': 1 }
     },
-    land('building', 'building', null, '#ddd5c8', 14, 1),
+    land('building', 'building', null, '#eceef2', 14, 1),
     {
         id: 'rail', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 10,
         filter: is('class', 'rail'),
-        paint: { 'line-color': '#b5adba', 'line-width': 1, 'line-dasharray': [4, 3] }
+        paint: { 'line-color': '#c2c6d0', 'line-width': 1, 'line-dasharray': [4, 3] }
     },
-    road('road-minor', ['minor', 'service'], 12, '#ffffff', [12, 0.6, 16, 5]),
-    road('road-secondary', ['secondary', 'tertiary'], 9, '#ffffff', [9, 0.6, 12, 2, 16, 8]),
-    road('road-major', ['motorway', 'trunk', 'primary'], 6, '#f2c078', [6, 0.5, 10, 1.8, 16, 10])
+    road('road-minor', ['minor', 'service'], 12, '#e6e8ec', [12, 0.6, 16, 5]),
+    road('road-secondary', ['secondary', 'tertiary'], 9, '#dcdfe6', [9, 0.6, 12, 2, 16, 8]),
+    road('road-major', ['motorway', 'trunk', 'primary'], 6, '#f2c98a', [6, 0.5, 10, 1.8, 16, 10])
 ];
 
-export const POLITICAL_BASE_LAYER_IDS = politicalBaseLayers.map(layer => layer.id);
-export const TOPO_LAYER_IDS = topographicLayers.map(layer => layer.id);
+/** extruded 3D buildings drawn above all three basemaps (including satellite and topo rasters) only while 3D mode is on */
+const building3dLayer: LayerSpecification = {
+    id: BUILDING_3D_LAYER_ID,
+    type: 'fill-extrusion',
+    source: 'omt',
+    'source-layer': 'building',
+    minzoom: 14,
+    filter: ['!', ['has', 'hide_3d']],
+    layout: { visibility: 'none' },
+    paint: {
+        'fill-extrusion-color': BUILDING_3D_STYLE.political.color,
+        'fill-extrusion-height': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            14.5, ['coalesce', ['get', 'render_height'], 6]
+        ],
+        'fill-extrusion-base': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            14.5, ['coalesce', ['get', 'render_min_height'], 0]
+        ],
+        'fill-extrusion-opacity': BUILDING_3D_STYLE.political.opacity,
+        'fill-extrusion-vertical-gradient': true
+    }
+};
+
+export const TOPO_OVERVIEW_LAYER_IDS = topographicOverviewLayers.map(layer => layer.id);
+/** each topographic raster layer with the opacity it uses while topographic is active */
+export const TOPO_RASTER_LAYERS: [string, number | ExpressionSpecification][] = [
+    ['topo-otm', zoomed(OTM_FROM, 0, OTM_FULL, 1)],
+    ['topo-usgs', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
+    ['topo-bg', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
+    ['topo-ign', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
+    ['topo-swisstopo', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
+    ['topo-basemap-at', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)]
+];
+export const TOPO_RASTER_LAYER_IDS = TOPO_RASTER_LAYERS.map(([id]) => id);
+export const TOPO_LAYER_IDS = [...TOPO_OVERVIEW_LAYER_IDS, ...TOPO_RASTER_LAYER_IDS];
 export const FEATURE_LAYER_IDS = featureLayers.map(layer => layer.id);
-export const POLITICAL_LAYER_IDS = [...POLITICAL_BASE_LAYER_IDS, ...FEATURE_LAYER_IDS];
+export const POLITICAL_LAYER_IDS = [...FEATURE_LAYER_IDS];
 
 const BORDER_WIDTH = zoomed(1, 0.7, 6, 1.5, 10, 2.2);
 
@@ -258,6 +337,27 @@ const labelLayers: LayerSpecification[] = [
     label('label-continent', 'place', all(place('continent'), oneOf('name:en', 'Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America')), { max: 2.5, size: 15, font: 'Noto Sans Bold', upper: true, spacing: 0.25, halo: 2, opacity: zoomed(1.5, 1, 2.5, 0) })
 ];
 
+/** region names for the selected geoBoundaries ADM1 country; hidden when labels are hidden */
+export const ADMIN_LABEL_LAYER_ID = 'admin-label';
+const adminLabelLayer: LayerSpecification = {
+    id: ADMIN_LABEL_LAYER_ID,
+    type: 'symbol',
+    source: 'admin',
+    layout: {
+        'text-field': ['get', 'shapeName'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': zoomed(4, 9.5, 7, 11.5, 10, 13),
+        'text-max-width': 8,
+        'text-letter-spacing': 0.04,
+        'text-padding': 4
+    },
+    paint: {
+        'text-color': INK.political.text,
+        'text-halo-color': INK.political.halo,
+        'text-halo-width': 1.8
+    }
+};
+
 export const BORDER_LAYER_IDS = ['border-state', 'border-country', 'border-disputed'];
 /** each with the opacity it has while the satellite basemap is on */
 export const SATELLITE_LAYERS: [string, number | ExpressionSpecification][] = [
@@ -265,6 +365,10 @@ export const SATELLITE_LAYERS: [string, number | ExpressionSpecification][] = [
     ['satellite', zoomed(DETAIL_FROM, 0, DETAIL_FULL, 1)]
 ];
 export const LABEL_LAYER_IDS = labelLayers.map(layer => layer.id);
+/** vector place/peak labels suppressed on topographic because the raster topo maps already render native labels */
+export const TOPO_SUPPRESSED_LABEL_IDS = new Set([
+    'label-village', 'label-peak', 'label-town', 'label-city', 'label-city-major', 'label-capital'
+]);
 export const WATER_LABEL_IDS = ['label-sea', 'label-ocean'];
 /** layers a searched place can be snapped to */
 export const SETTLEMENT_LABEL_IDS = ['label-capital', 'label-city', 'label-city-major', 'label-town', 'label-village'];
@@ -275,24 +379,31 @@ export const mapStyle: StyleSpecification = {
     // starts as flat Mercator: the globe (see setGlobe) measured about 3x the GPU work per frame while panning
     sources: {
         omt: { type: 'vector', url: TILES },
-        countries: { type: 'geojson', data: '/data/countries.json', promoteId: 'iso' },
         'satellite-overview': { type: 'raster', tiles: [IMAGERY_OVERVIEW], tileSize: 256, maxzoom: 13 },
         satellite: { type: 'raster', tiles: [IMAGERY_DETAIL], tileSize: 256, maxzoom: 19 },
-        // separate DEM sources for 2D relief/hillshade and 3D terrain mesh, as MapLibre recommends
+        // separate DEM sources for 2D low-zoom relief/hillshade and 3D terrain mesh, as MapLibre recommends
         dem: { ...DEM_SOURCE },
         [TERRAIN_SOURCE_ID]: { ...DEM_SOURCE },
+        // worldwide + national topographic raster sources; layers start hidden so political/satellite never request them
+        'topo-otm': { type: 'raster', tiles: OTM_TILES, tileSize: 256, maxzoom: 17 },
+        'topo-usgs': { type: 'raster', tiles: [USGS_TOPO_TILES], tileSize: 256, maxzoom: 16, bounds: [-125.0, 24.3, -66.9, 49.4] },
+        'topo-bg': { type: 'raster', tiles: [BGMOUNTAINS_TILES], tileSize: 256, maxzoom: 18, bounds: [22.35, 41.23, 28.61, 44.22] },
+        'topo-ign': { type: 'raster', tiles: [IGN_PLAN_TILES], tileSize: 256, maxzoom: 18, bounds: [-5.15, 41.33, 9.56, 51.09] },
+        'topo-swisstopo': { type: 'raster', tiles: [SWISSTOPO_TILES], tileSize: 256, maxzoom: 18, bounds: [5.96, 45.82, 10.49, 47.81] },
+        'topo-basemap-at': { type: 'raster', tiles: [BASEMAP_AT_TILES], tileSize: 256, maxzoom: 18, bounds: [9.53, 46.37, 17.16, 49.02] },
         graticule: { type: 'geojson', data: graticule() },
         admin: { type: 'geojson', data: EMPTY },
         ruler: { type: 'geojson', data: EMPTY }
     },
     layers: [
         { id: 'background', type: 'background', paint: { 'background-color': LAND } },
-        ...politicalBaseLayers,
-        ...topographicLayers,
+        ...topographicOverviewLayers,
         ...featureLayers,
+        ...topographicRasterLayers,
         // each drawn only over the zooms where it shows
         { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', maxzoom: DETAIL_FULL, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
         { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
+        building3dLayer,
         { id: 'admin-fill', type: 'fill', source: 'admin', paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.06 } },
         { id: 'admin-line', type: 'line', source: 'admin', paint: { 'line-color': '#e11d48', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
         boundary('border-state', is('admin_level', 4), {
@@ -310,6 +421,7 @@ export const mapStyle: StyleSpecification = {
             paint: { 'text-color': INK.political.grid, 'text-halo-color': INK.political.halo, 'text-halo-width': 1.5 }
         },
         ...labelLayers,
+        adminLabelLayer,
         // a white casing keeps the line readable on both basemaps; the distance is a marker, see mapController
         { id: 'ruler-casing', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 6.5, 'line-opacity': 0.9 } },
         { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2563eb', 'line-width': 3 } },

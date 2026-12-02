@@ -1,8 +1,6 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Search, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { SearchCloseIcon } from './icons';
 import SearchDropdown from './SearchDropdown';
-import { iconSwap } from '../../utils/animations';
 import { initializeSearchEngine, searchPlaces, type SearchResult } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
@@ -38,12 +36,12 @@ const SearchBar = ({ translations, language, onOpenChange, onBodyHeight, onSelec
 
     useEffect(() => {
         if (!open || !trimmed) return;
-        const timer = window.setTimeout(() => searchPlaces(trimmed, MAX_RESULTS, results => {
+        const timer = window.setTimeout(() => searchPlaces(trimmed, MAX_RESULTS, language, results => {
             setAnswer({ query: trimmed, results });
             setSelected(0);
         }), DEBOUNCE_MS);
         return () => window.clearTimeout(timer);
-    }, [open, trimmed]);
+    }, [open, trimmed, language]);
 
     // results of an earlier query stay up while the next one is on its way
     const results = open && trimmed ? answer.results : [];
@@ -93,11 +91,7 @@ const SearchBar = ({ translations, language, onOpenChange, onBodyHeight, onSelec
                     onMouseDown={event => event.preventDefault()}
                     onClick={() => (open ? close() : input.current?.focus())}
                 >
-                    <AnimatePresence mode="wait" initial={false}>
-                        <motion.span key={open ? 'close' : 'search'} className="icon-swap" {...iconSwap}>
-                            {open ? <X size={20} /> : <Search size={20} />}
-                        </motion.span>
-                    </AnimatePresence>
+                    <SearchCloseIcon open={open} size={20} />
                 </button>
                 <input
                     ref={input}

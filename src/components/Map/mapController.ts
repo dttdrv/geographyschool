@@ -3,8 +3,10 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Feature, FeatureCollection } from 'geojson';
 import {
-    mapStyle, textField, INK, POLITICAL_BASE_LAYER_IDS, FEATURE_LAYER_IDS, TOPO_LAYER_IDS, TOPO_HILLSHADE_EXAGGERATION,
-    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, LABEL_LAYER_IDS, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
+    mapStyle, textField, INK, FEATURE_LAYER_IDS,
+    TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
+    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_STYLE,
+    LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
     type MapLanguage, type MapStyleId
 } from './mapStyles';
 import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
@@ -145,6 +147,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     map.on('error', event => console.error('[map]', event.error));
 
     let basemap: MapStyleId = 'political';
+    let labelsVisible = true;
     let terrain3dRequested = false;
     let terrain3dActive = false;
     let terrainEpoch = 0;
@@ -178,6 +181,21 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         map.setPaintProperty(id, 'line-opacity', on ? opacity : 0);
     };
 
+    const syncLabels = () => {
+        const topographic = basemap === 'topographic';
+        for (const layer of LABEL_LAYER_IDS) {
+            // raster topographic maps already draw native town, city, and peak labels
+            setVisible(layer, labelsVisible && !(topographic && TOPO_SUPPRESSED_LABEL_IDS.has(layer)));
+        }
+        setVisible(ADMIN_LABEL_LAYER_ID, labelsVisible);
+    };
+
+    const syncBuilding3DStyle = () => {
+        const style = BUILDING_3D_STYLE[basemap];
+        map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-color', style.color);
+        map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-opacity', style.opacity);
+    };
+
     // one sky for both: a glow at the globe's rim, fading as the camera nears the ground, and a pale
     // daytime sky over the horizon of tilted 3D relief (otherwise the page's dark background shows there)
     const applySky = () => map.setSky({
@@ -186,18 +204,20 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     });
 
     const syncTerrain3D = () => {
-        const on = terrain3dRequested && basemap === 'topographic';
+        const on = terrain3dRequested;
         if (on === terrain3dActive) return;
         terrain3dActive = on;
         applySky();
         const epoch = ++terrainEpoch;
         if (on) {
             map.setMaxPitch(TERRAIN_MAX_PITCH);
-            map.dragRotate.enable();
+            map.dragRotate.enable({ around: 'center', movement: 'linear' });
             map.touchPitch.enable();
             map.touchZoomRotate.enableRotation();
             map.keyboard.enableRotation();
             map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: TERRAIN_EXAGGERATION });
+            syncBuilding3DStyle();
+            setVisible(BUILDING_3D_LAYER_ID, true);
             map.easeTo({ pitch: Math.max(map.getPitch(), TERRAIN_DEFAULT_PITCH), duration: TERRAIN_EASE_MS, easing: t => 1 - (1 - t) ** 3 });
         } else {
             map.dragRotate.disable();
@@ -205,6 +225,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             map.touchZoomRotate.disableRotation();
             map.keyboard.disableRotation();
             map.setTerrain(null);
+            setVisible(BUILDING_3D_LAYER_ID, false);
             if (map.getPitch() > 0 || map.getBearing() !== 0) {
                 map.easeTo({ pitch: 0, bearing: 0, duration: TERRAIN_EASE_MS, easing: t => 1 - (1 - t) ** 3 });
                 map.once('moveend', () => {
@@ -227,20 +248,6 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         const center = map.getCenter();
         setSearchView(center.lat, center.lng, map.getZoom());
     });
-
-    // ---------- country highlight ----------
-    let hovered: string | null = null;
-    const highlight = (iso: string | null) => {
-        if (iso === hovered) return;
-        if (hovered) map.setFeatureState({ source: 'countries', id: hovered }, { hover: false });
-        if (iso) map.setFeatureState({ source: 'countries', id: iso }, { hover: true });
-        hovered = iso;
-    };
-    const highlightAt = (point: Point) => {
-        if (tool || basemap !== 'political' || map.getZoom() >= 7.5 || map.isMoving()) return highlight(null);
-        const [feature] = map.queryRenderedFeatures(point, { layers: ['country-fill'] });
-        highlight(typeof feature?.id === 'string' ? feature.id : null);
-    };
 
     // ---------- ruler ----------
     const ruler: { points: LngLat[]; hover: LngLat | null } = { points: [], hover: null };
@@ -297,22 +304,6 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         if (map.getSource('ruler')) drawRuler();
     };
 
-    // the hover hit-test decodes country outlines, the costliest pointer work: it runs at most every
-    // HOVER_MS while the pointer moves, and once more where it stops
-    const HOVER_MS = 60;
-    let lastHover = 0;
-    const hoverAt = (point: Point) => {
-        const now = performance.now();
-        if (now - lastHover >= HOVER_MS) {
-            lastHover = now;
-            highlightAt(point);
-        }
-        later('hover', HOVER_MS, () => {
-            lastHover = performance.now();
-            if (cursor) highlightAt(cursor);
-        });
-    };
-
     // pointer work happens once per frame, however many mouse events arrive
     let frame = 0;
     map.on('mousemove', event => {
@@ -326,19 +317,15 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
                 ruler.hover = at;
                 drawRuler();
             }
-            if (cursor) hoverAt(cursor);
         });
     });
     map.on('mouseout', () => {
         cursor = null;
-        window.clearTimeout(timers.get('hover'));
-        highlight(null);
     });
 
     const setTool = (next: MapTool) => {
         tool = next;
         resetRuler();
-        highlight(null);
         container.classList.toggle('tool-measure', next === 'measure-distance');
         container.classList.toggle('tool-marker', next === 'marker');
     };
@@ -458,24 +445,37 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             const satellite = id === 'satellite';
             const topographic = id === 'topographic';
             const ink = INK[id];
-            highlight(null);
             syncTerrain3D();
+            syncBuilding3DStyle();
+            syncLabels();
+            // stop topographic raster requests immediately outside topographic
+            if (!topographic) {
+                TOPO_RASTER_LAYER_IDS.forEach(layer => {
+                    setVisible(layer, false);
+                    map.setPaintProperty(layer, 'raster-opacity', 0);
+                });
+            }
             // both basemaps are drawn during the crossfade; the covered ones are dropped when the map settles
             if (satellite) {
                 SATELLITE_LAYERS.forEach(([layer]) => setVisible(layer, true));
             } else {
                 FEATURE_LAYER_IDS.forEach(layer => setVisible(layer, true));
-                if (topographic) TOPO_LAYER_IDS.forEach(layer => setVisible(layer, true));
-                else POLITICAL_BASE_LAYER_IDS.forEach(layer => setVisible(layer, true));
+                if (topographic) {
+                    TOPO_OVERVIEW_LAYER_IDS.forEach(layer => setVisible(layer, true));
+                    TOPO_RASTER_LAYERS.forEach(([layer, opacity]) => {
+                        setVisible(layer, true);
+                        map.setPaintProperty(layer, 'raster-opacity', opacity);
+                    });
+                }
             }
             SATELLITE_LAYERS.forEach(([layer, opacity]) => map.setPaintProperty(layer, 'raster-opacity', satellite ? opacity : 0));
-            // keep topo opaque underneath while satellite fades over it; crossfade when moving between political and topo
+            // keep topo overview opaque underneath while satellite fades over it; crossfade between political and topo
             if (!satellite) {
-                map.setPaintProperty('topo-relief', 'color-relief-opacity', topographic ? 1 : 0);
+                map.setPaintProperty('topo-relief', 'color-relief-opacity', topographic ? TOPO_RELIEF_OPACITY : 0);
                 map.setPaintProperty('topo-hillshade', 'hillshade-exaggeration', topographic ? TOPO_HILLSHADE_EXAGGERATION : 0);
             }
             map.setPaintProperty('background', 'background-color', ink.background);
-            for (const layer of [...LABEL_LAYER_IDS, 'graticule-label']) {
+            for (const layer of [...LABEL_LAYER_IDS, ADMIN_LABEL_LAYER_ID, 'graticule-label']) {
                 map.setPaintProperty(layer, 'text-color', WATER_LABEL_IDS.includes(layer) ? ink.water : layer === 'graticule-label' ? ink.grid : ink.text);
                 map.setPaintProperty(layer, 'text-halo-color', ink.halo);
             }
@@ -484,31 +484,30 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             map.once('idle', () => {
                 if (basemap !== id) return;
                 if (satellite) {
-                    POLITICAL_BASE_LAYER_IDS.forEach(layer => setVisible(layer, false));
                     FEATURE_LAYER_IDS.forEach(layer => setVisible(layer, false));
-                    TOPO_LAYER_IDS.forEach(layer => setVisible(layer, false));
+                    TOPO_OVERVIEW_LAYER_IDS.forEach(layer => setVisible(layer, false));
                     if (map.getPaintProperty('topo-relief', 'color-relief-opacity') !== 0) {
                         map.setPaintProperty('topo-relief', 'color-relief-opacity', 0);
                         map.setPaintProperty('topo-hillshade', 'hillshade-exaggeration', 0);
                     }
                 } else if (topographic) {
-                    POLITICAL_BASE_LAYER_IDS.forEach(layer => setVisible(layer, false));
                     SATELLITE_LAYERS.forEach(([layer]) => setVisible(layer, false));
                 } else {
-                    TOPO_LAYER_IDS.forEach(layer => setVisible(layer, false));
+                    TOPO_OVERVIEW_LAYER_IDS.forEach(layer => setVisible(layer, false));
                     SATELLITE_LAYERS.forEach(([layer]) => setVisible(layer, false));
                 }
             });
         },
 
-        /** 3D terrain mesh and pitched camera; active only while the topographic basemap is selected */
+        /** 3D terrain relief, extruded buildings, and pitched/rotatable camera on any basemap */
         setTerrain3D(on: boolean) {
             terrain3dRequested = on;
             syncTerrain3D();
         },
 
         setLabels(on: boolean) {
-            LABEL_LAYER_IDS.forEach(layer => setVisible(layer, on));
+            labelsVisible = on;
+            syncLabels();
         },
 
         setBorders(on: boolean) {
@@ -535,6 +534,13 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             LABEL_LAYER_IDS.forEach(layer => map.setLayoutProperty(layer, 'text-field', textField(next)));
             if (ruler.points.length) drawRuler();
         },
+
+        getCamera: () => ({
+            center: map.getCenter(),
+            zoom: map.getZoom(),
+            bearing: map.getBearing(),
+            pitch: map.getPitch()
+        }),
 
         /** the world as a globe in space, or flat (Mercator) */
         setGlobe(on: boolean) {

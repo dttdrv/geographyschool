@@ -18,12 +18,118 @@ const entryToPlace: number[] = [];
 const loadedCountries = new Set<string>();
 let countryBboxes: Record<string, number[]> = {}; // [minLat, minLng, maxLat, maxLng, chunkCount?]
 let view: { lat: number; lng: number; zoom: number } | null = null;
-let lastSearch: { id: number; query: string; limit: number } | null = null;
+let lastSearch: { id: number; query: string; limit: number; lang: string } | null = null;
 
-// called again whenever the index grows, so an early search fills in as data arrives
+// called again whenever the index grows or online results arrive, so an early search fills in
 const answer = () => {
-    if (lastSearch) post({ type: 'results', id: lastSearch.id, results: search(lastSearch.query, lastSearch.limit) });
+    if (!lastSearch) return;
+    const { id, query, limit } = lastSearch;
+    const local = search(query, limit);
+    const found = onlineCache.get(onlineUrl(lastSearch)) ?? [];
+    // countries and cities lead; the streets, quarters and sights found online come before the
+    // villages that only share their name
+    const major = local.filter(loc => !SMALL.has(loc.type));
+    const minor = local.filter(loc => SMALL.has(loc.type));
+    post({ type: 'results', id, results: distinct([...major, ...found, ...minor], limit) });
 };
+
+// ---------- streets, quarters and sights: Photon (komoot's free OpenStreetMap search) ----------
+// Nominatim, OpenStreetMap's own server, forbids search-as-you-type; Photon is built for it and asks
+// for reasonable use, so a request waits for a pause in typing and answers are kept.
+const PHOTON = 'https://photon.komoot.io/api/';
+const ONLINE_MIN_LENGTH = 3;
+const ONLINE_PAUSE_MS = 250;
+const ONLINE_CACHE_SIZE = 200;
+const onlineCache = new Map<string, SearchResult[]>();
+let onlineTimer = 0;
+let onlineRequest: AbortController | null = null;
+
+// the same name on a stop, a station or a post office is noise next to the place itself
+const NOISE = new Set(['bus_stop', 'stop', 'stop_position', 'platform', 'station', 'halt', 'tram_stop', 'subway_entrance', 'post_office', 'bus_station']);
+const ZOOM_BY_TYPE: Partial<Record<GeoLocation['type'], number>> = { street: 16, district: 14, landmark: 15, village: 13, town: 12, city: 11, country: 5 };
+// quarters and sights before streets: a street is usually named after them
+const ONLINE_ORDER: Partial<Record<GeoLocation['type'], number>> = { district: 0, landmark: 1, street: 2 };
+
+interface PhotonFeature {
+    geometry: { coordinates: [number, number] };
+    properties: {
+        name?: string; type?: string; osm_type?: string; osm_id?: number; osm_value?: string; countrycode?: string;
+        district?: string; locality?: string; city?: string; county?: string; state?: string;
+    };
+}
+
+function onlineUrl({ query, lang }: { query: string; lang: string }): string {
+    const params = new URLSearchParams({ q: query.trim(), limit: '15', lang: lang === 'en' ? 'en' : 'default' });
+    // nearer places first: the map's centre, rounded so a small pan reuses the answer
+    if (view) {
+        params.set('lat', view.lat.toFixed(1));
+        params.set('lon', view.lng.toFixed(1));
+        params.set('zoom', String(Math.round(Math.min(Math.max(view.zoom, 4), 14))));
+    }
+    return `${PHOTON}?${params}`;
+}
+
+function fromPhoton({ geometry, properties: p }: PhotonFeature): SearchResult | null {
+    if (!p.name || (p.osm_value && NOISE.has(p.osm_value))) return null;
+    const type: GeoLocation['type'] =
+        p.type === 'street' ? 'street'
+        : p.type === 'district' || p.type === 'locality' ? 'district'
+        : p.type === 'country' ? 'country'
+        : p.type === 'city' ? (p.osm_value === 'village' || p.osm_value === 'hamlet' ? 'village' : p.osm_value === 'town' ? 'town' : 'city')
+        : 'landmark';
+    const context = [...new Set([p.district ?? p.locality, p.city ?? p.county ?? p.state])].filter(part => part && part !== p.name).join(', ');
+    // a region (a province, a county) shows best from further out
+    const region = p.type === 'state' || p.type === 'county';
+    return {
+        id: `osm:${p.osm_type}${p.osm_id}`,
+        name: p.name,
+        type,
+        context: context || undefined,
+        countryCode: p.countrycode?.toUpperCase(),
+        lng: geometry.coordinates[0],
+        lat: geometry.coordinates[1],
+        zoom: region ? 8 : ZOOM_BY_TYPE[type] ?? 15,
+        score: 0
+    };
+}
+
+/** quarters and sights first, in Photon's order otherwise; one street of each name, the best-ranked
+ *  (the nearest to the map), not every town's street of that name */
+function sortOnline(found: SearchResult[]): SearchResult[] {
+    const streets = new Set<string>();
+    return found
+        .map((loc, i) => ({ loc, i }))
+        .sort((a, b) => (ONLINE_ORDER[a.loc.type] ?? 1) - (ONLINE_ORDER[b.loc.type] ?? 1) || a.i - b.i)
+        .map(({ loc }) => loc)
+        .filter(loc => {
+            if (loc.type !== 'street') return true;
+            const key = `${loc.countryCode}:${placeKey(loc.name)}`;
+            return !streets.has(key) && Boolean(streets.add(key));
+        });
+}
+
+function searchOnline() {
+    clearTimeout(onlineTimer);
+    onlineRequest?.abort();
+    if (!lastSearch || lastSearch.query.trim().length < ONLINE_MIN_LENGTH) return;
+    const url = onlineUrl(lastSearch);
+    if (onlineCache.has(url)) return;
+    onlineTimer = self.setTimeout(() => {
+        const request = onlineRequest = new AbortController();
+        fetch(url, { signal: request.signal })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json() as Promise<{ features: PhotonFeature[] }>;
+            })
+            .then(({ features }) => {
+                if (onlineCache.size >= ONLINE_CACHE_SIZE) onlineCache.delete(onlineCache.keys().next().value!);
+                onlineCache.set(url, sortOnline(features.map(fromPhoton).filter(loc => loc !== null)));
+                if (lastSearch && onlineUrl(lastSearch) === url) answer();
+            })
+            // offline or refused: search still answers from the places it holds
+            .catch(error => { if (!request.signal.aborted) console.warn('[search] online:', error); });
+    }, ONLINE_PAUSE_MS);
+}
 
 const TYPE_SCORES: Record<GeoLocation['type'], number> = {
     country: 1000,
@@ -31,7 +137,9 @@ const TYPE_SCORES: Record<GeoLocation['type'], number> = {
     city: 500,
     town: 400,
     landmark: 350,
-    village: 300
+    village: 300,
+    district: 340,
+    street: 320
 };
 
 const SMALL = new Set<GeoLocation['type']>(['town', 'village']);
@@ -169,16 +277,33 @@ function exactSearch(query: string, limit: number): SearchResult[] {
  * villages of one name can be real neighbours, so those only merge when they are at the same spot.
  */
 function distinct(sorted: SearchResult[], limit: number): SearchResult[] {
-    const kept: SearchResult[] = [];
+    const kept: { loc: SearchResult; keys: string[] }[] = [];
     for (const loc of sorted) {
+        const keys = namesOf(loc).map(placeKey);
         const twin = kept.some(other => {
-            if (other.name.toLowerCase() !== loc.name.toLowerCase() || other.countryCode !== loc.countryCode) return false;
-            const reach = SMALL.has(other.type) && SMALL.has(loc.type) ? 0.05 : 0.5; // degrees
-            return Math.abs(other.lat - loc.lat) < reach && Math.abs(other.lng - loc.lng) < reach;
+            if (other.loc.countryCode !== loc.countryCode) return false;
+            // degrees: villages of one name can be neighbours; a region is far wider than its point
+            const reach = SMALL.has(other.loc.type) && SMALL.has(loc.type) ? 0.05 : Math.min(other.loc.zoom, loc.zoom) <= 8 ? 1.5 : 0.5;
+            if (Math.abs(other.loc.lat - loc.lat) >= reach || Math.abs(other.loc.lng - loc.lng) >= reach) return false;
+            // one name in common, or two spellings of one name for one kind of place ("Sofia", "Sofiya";
+            // but the street "Graf Ignatiev" is not the village "Graf Ignatievo")
+            return keys.some(key => other.keys.some(k => k === key || (other.loc.type === loc.type && key.length >= 5 && editDistance(key, k) <= 1)));
         });
-        if (!twin && kept.push(loc) === limit) break;
+        if (twin) continue;
+        kept.push({ loc, keys });
+        if (kept.length === limit) break;
     }
-    return kept;
+    return kept.map(({ loc }) => loc);
+}
+
+// words that name what kind of unit a place is rather than which place: "Sofia-Grad" (the city's
+// province), "Obshtina Sofia", "Città di Roma" are the place they are named after
+const UNIT_WORDS = new Set(['grad', 'oblast', 'obshtina', 'municipality', 'province', 'city', 'citta', 'comune', 'di', 'град', 'област', 'община']);
+
+/** a name reduced to what tells places apart: no accents, case, unit words or punctuation */
+function placeKey(name: string): string {
+    return name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u).filter(word => word && !UNIT_WORDS.has(word)).join('');
 }
 
 // below this a typo is no likelier than a coincidence ("rim" is inside "Grimsby")
@@ -237,6 +362,7 @@ self.onmessage = (event: MessageEvent<SearchRequest>) => {
     }
     lastSearch = message;
     answer();
+    searchOnline();
     void loadCountryInView().then(grew => {
         if (grew) answer();
     });

@@ -1,11 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
-import { ChevronDown, Check } from 'lucide-react';
+import { Icon } from './icons';
 import './LayerMenu.css';
 import { springs, stagger } from '../../utils/animations';
 import { MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
 import { COUNTRIES } from '../../utils/countries';
-import { useOnClickOutside } from '../../hooks/useOnClickOutside';
 import type { Translation } from '../../utils/translations';
 
 interface LayerMenuProps {
@@ -103,6 +103,113 @@ const StyleSwitch = ({ active, labels, onChange }: { active: MapStyleId; labels:
     );
 };
 
+const ROW_HEIGHT = 52;
+const ITEM_HEIGHT = 44;
+const POPOUT_MAX_HEIGHT = 380;
+
+interface RegionPopoutProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    label: string;
+    options: { code: string | null; name: string }[];
+    selected: string | null;
+    onChoose: (code: string | null) => void;
+}
+
+interface Box { left: number; bottom: number; width: number; height: number }
+
+/**
+ * The country list grows up out of its row, over the panel, as the row's own glass stretching
+ * upwards; closing, it sinks back into the row. It lives in the dock's wrapper: outside the panel's
+ * clipping, but "inside the dock" for the click that closes the panel.
+ */
+const RegionPopout = ({ open, onOpenChange, label, options, selected, onChoose }: RegionPopoutProps) => {
+    const trigger = useRef<HTMLButtonElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+    const [place, setPlace] = useState<{ host: HTMLElement; from: Box; to: Box } | null>(null);
+
+    const show = () => {
+        const button = trigger.current;
+        const host = button?.closest<HTMLElement>('.dock-wrapper');
+        if (!button || !host) return;
+        const outer = host.getBoundingClientRect(), row = button.getBoundingClientRect();
+        const box = { left: row.left - outer.left, bottom: outer.bottom - row.bottom, width: row.width };
+        // up to the panel's header at most
+        const height = Math.min(options.length * ITEM_HEIGHT + 12, POPOUT_MAX_HEIGHT, row.bottom - outer.top - 64);
+        setPlace({ host, from: { ...box, height: ROW_HEIGHT }, to: { ...box, height } });
+        onOpenChange(true);
+    };
+
+    // anything touched outside the row and the menu closes it; so does Escape
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (event: PointerEvent) => {
+            const target = event.target as Node;
+            if (!trigger.current?.contains(target) && !menu.current?.contains(target)) onOpenChange(false);
+        };
+        const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onOpenChange(false); };
+        document.addEventListener('pointerdown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open, onOpenChange]);
+
+    return (
+        <>
+            <button
+                ref={trigger}
+                type="button"
+                className={`dropdown-trigger ${open ? 'is-open' : ''}`}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={() => (open ? onOpenChange(false) : show())}
+            >
+                <span>{label}</span>
+                <Icon name="chevron-down" size={16} className="dropdown-chevron" />
+            </button>
+            {place && createPortal(
+                <AnimatePresence>
+                    {open && (
+                        <motion.div
+                            ref={menu}
+                            className="region-popout"
+                            initial={{ ...place.from }}
+                            animate={{ ...place.to, transition: springs.liquid }}
+                            exit={{ ...place.from, transition: { ...springs.snappy, bounce: 0 } }}
+                        >
+                            <motion.div
+                                className="region-popout-list"
+                                role="listbox"
+                                style={{ width: place.to.width, height: place.to.height }}
+                                initial={{ opacity: 0, filter: 'blur(6px)' }}
+                                animate={{ opacity: 1, filter: 'blur(0px)', transition: { duration: 0.25, delay: 0.18 } }}
+                                exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.1 } }}
+                            >
+                                {options.map(country => (
+                                    <button
+                                        key={country.code ?? 'none'}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={selected === country.code}
+                                        className="dropdown-item"
+                                        onClick={() => onChoose(country.code)}
+                                    >
+                                        {country.name}
+                                        {selected === country.code && <Icon name="check" size={16} />}
+                                    </button>
+                                ))}
+                            </motion.div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>,
+                place.host
+            )}
+        </>
+    );
+};
+
 const LayerMenu = ({
     activeLayer, onLayerChange,
     showGraticules, onToggleGraticules,
@@ -121,11 +228,7 @@ const LayerMenu = ({
         onSelectAdminCountry(code);
         setDropdownOpen(false);
     };
-    // touching anything else in the panel (the switch, a toggle) closes the list
-    const dropdown = useRef<HTMLDivElement>(null);
-    useOnClickOutside(dropdown, useCallback(() => setDropdownOpen(false), []));
     const selectedName = countries.find(c => c.code === selectedAdminCountry)?.name;
-    // "None" is offered only when there is something to clear; the trigger already says it otherwise
     const options = selectedName ? [{ code: null, name: t.none }, ...countries] : countries;
 
     return (
@@ -139,62 +242,22 @@ const LayerMenu = ({
                 {/* the switch reads "Hide Labels", so it is on while labels are hidden */}
                 <Toggle label={t.labels} isOn={!showLabels} onToggle={onToggleLabels} />
                 <Toggle label={t.borders} isOn={showBorders} onToggle={onToggleBorders} />
-                {/* relief in 3D (tilt and turn the map) exists only on the topographic map */}
-                <AnimatePresence initial={false}>
-                    {activeLayer === 'topographic' && (
-                        <motion.div
-                            key="terrain3d"
-                            className="toggle-reveal"
-                            variants={{ hidden: { height: 0, opacity: 0 }, shown: { height: 'auto', opacity: 1 } }}
-                            initial="hidden"
-                            animate="shown"
-                            exit="hidden"
-                            transition={springs.liquid}
-                        >
-                            <Toggle label={t.terrain3d} isOn={terrain3d} onToggle={onToggleTerrain3d} />
-                        </motion.div>
-                    )}
-                </AnimatePresence>
+                {/* relief and buildings in 3D; the map can be tilted and turned only while it is on */}
+                <Toggle label={t.terrain3d} isOn={terrain3d} onToggle={onToggleTerrain3d} />
             </div>
 
             <div className="glass-divider" />
 
             <motion.div variants={stagger.child} className="dropdown-section">
                 <span className="section-label">{t.administrativeRegions}</span>
-                {/* the list opens in the panel's flow below the trigger; the panel grows to show it */}
-                <div ref={dropdown} className={`custom-dropdown ${dropdownOpen ? 'is-open' : ''}`}>
-                        <button type="button" className="dropdown-trigger" aria-expanded={dropdownOpen} onClick={() => setDropdownOpen(open => !open)}>
-                            <span>{selectedName ?? t.none}</span>
-                            <ChevronDown size={16} className="dropdown-chevron" />
-                        </button>
-                        <AnimatePresence initial={false}>
-                            {dropdownOpen && (
-                                <motion.div
-                                    className="dropdown-menu-list"
-                                    role="listbox"
-                                    variants={stagger.parent}
-                                    initial="initial"
-                                    animate="animate"
-                                    exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                                >
-                                    {options.map(country => (
-                                        <motion.button
-                                            key={country.code ?? 'none'}
-                                            variants={stagger.child}
-                                            type="button"
-                                            role="option"
-                                            aria-selected={selectedAdminCountry === country.code}
-                                            className="dropdown-item"
-                                            onClick={() => choose(country.code)}
-                                        >
-                                            {country.name}
-                                            {selectedAdminCountry === country.code && <Check size={16} />}
-                                        </motion.button>
-                                    ))}
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                </div>
+                <RegionPopout
+                    open={dropdownOpen}
+                    onOpenChange={setDropdownOpen}
+                    label={selectedName ?? t.none}
+                    options={options}
+                    selected={selectedAdminCountry}
+                    onChoose={choose}
+                />
             </motion.div>
         </motion.div>
     );

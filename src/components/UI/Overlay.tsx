@@ -1,17 +1,16 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Menu, MapPin, Ruler, X, Earth, Map as MapIcon, Eye, EyeOff, Maximize, Minimize } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Icon, MenuCloseIcon, GlobeMapIcon, EyeToggleIcon, MaximizeMinimizeIcon } from './icons';
+import { motion, AnimatePresence, animate, useMotionValue, useTransform } from 'framer-motion';
 import './Overlay.css';
 import TopBar from './TopBar';
-import ZoomControl from './ZoomControl';
-import Capsule from './Capsule';
+import RightStack from './RightStack';
 import LiquidSurface from './LiquidSurface';
 import CoordinatesReadout from './CoordinatesReadout';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
 import { ATTRIBUTION, MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
 import type { MapTool } from '../Map/mapController';
-import { iconSwap, springs, stagger } from '../../utils/animations';
+import { springs } from '../../utils/animations';
 import type { SearchResult } from '../../utils/searchEngine';
 import type { Translation, SupportedLanguage } from '../../utils/translations';
 
@@ -20,6 +19,20 @@ import LayerMenu from './LayerMenu';
 export type Language = SupportedLanguage;
 
 const PANEL_WIDTH = 360;
+const PANEL_RADIUS = 32;
+const DOCK_HEIGHT = 54;
+
+/** spring progress past either end (its overshoot) stays linear, so the shape overshoots with it */
+const shaped = (p: number, k: number) => (p <= 0 || p >= 1 ? p : p ** k);
+/** height arrives early: full by three quarters of the way */
+const leading = (p: number) => (p >= 1 || p <= 0 ? p : Math.min(1, p / 0.75));
+/** width arrives late */
+const lagging = (p: number) => shaped(p, 1.7);
+/** how far the corners have settled from round to the panel's radius */
+const settle = (p: number) => {
+    const t = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
+    return t * t * (3 - 2 * t);
+};
 /** the panel around its content: the content's padding and the close button's row */
 const PANEL_CHROME = 22 + 8 + 64;
 const MOBILE_BREAKPOINT = 768;
@@ -86,6 +99,28 @@ const Overlay = ({
 
     const { width: windowWidth, height: windowHeight } = useWindowSize();
     const isMobile = windowWidth < MOBILE_BREAKPOINT;
+
+    // The dock and the panel are one shape driven by one spring (0 = dock, 1 = panel). Opening, it
+    // rises before it widens; closing, it narrows before it sinks. While it moves its corners stay as
+    // round as the shape allows, so it travels as a soft blob and only settles into a panel at the end.
+    const progress = useMotionValue(0);
+    const closedWidth = useMotionValue(dockWidth ?? 0);
+    const openWidth = useMotionValue(0), openHeight = useMotionValue(0);
+    useEffect(() => { if (dockWidth !== null) closedWidth.set(dockWidth); }, [dockWidth, closedWidth]);
+    useEffect(() => {
+        openWidth.set(Math.min(PANEL_WIDTH, windowWidth - 32));
+        openHeight.set(Math.min(panelHeight, windowHeight - 48));
+    }, [windowWidth, windowHeight, panelHeight, openWidth, openHeight]);
+    useEffect(() => {
+        const run = animate(progress, showLayers ? 1 : 0, { type: 'spring', duration: 0.62, bounce: 0.22 });
+        return () => run.stop();
+    }, [showLayers, progress]);
+    const dockW = useTransform([progress, closedWidth, openWidth], ([p, from, to]: number[]) => from + (to - from) * lagging(p));
+    const dockH = useTransform([progress, openHeight], ([p, to]: number[]) => DOCK_HEIGHT + (to - DOCK_HEIGHT) * leading(p));
+    const dockR = useTransform([dockW, dockH, progress], ([w, h, p]: number[]) => {
+        const round = Math.min(w, h) / 2;
+        return round + (Math.min(PANEL_RADIUS, round) - round) * settle(p);
+    });
 
     // stays correct when the user leaves fullscreen with Escape
     useEffect(() => {
@@ -155,42 +190,26 @@ const Overlay = ({
                 )}
             </AnimatePresence>
 
-            {/* BOTTOM RIGHT, in capsules of two: zoom; locate and globe; fullscreen and "hide UI".
-                The last stays when everything else leaves, shrunk to the one button. */}
-            <div className="bottom-right-stack">
-                <AnimatePresence>
-                    {uiVisible && (
-                        <motion.div
-                            className="map-buttons"
-                            variants={stagger.parent}
-                            initial="initial"
-                            animate="animate"
-                            exit={{ x: 80, opacity: 0 }}
-                            transition={springs.snappy}
-                        >
-                            <ZoomControl onZoomIn={onZoomIn} onZoomOut={onZoomOut} onLocateMe={onLocateMe} translations={translations}>
-                            <button
-                                className="zoom-btn"
-                                onClick={onToggleGlobe}
-                                title={globe ? translations.view.flat : translations.view.globe}
-                                aria-label={globe ? translations.view.flat : translations.view.globe}
-                            >
-                                <AnimatePresence mode="wait" initial={false}>
-                                    <motion.span key={globe ? 'flat' : 'globe'} className="icon-swap" {...iconSwap}>
-                                        {globe ? <MapIcon size={22} /> : <Earth size={22} />}
-                                    </motion.span>
-                                </AnimatePresence>
-                            </button>
-                            </ZoomControl>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                <Capsule
-                    initial={false}
-                    animate={{ height: uiVisible && !isMobile ? 92 : 48 }}
-                    transition={springs.liquid}
-                >
+            {/* BOTTOM RIGHT: zoom; locate and globe; fullscreen and "hide UI", as one liquid stack
+                that runs into the last button when the UI hides */}
+            <RightStack
+                translations={translations}
+                visible={uiVisible}
+                phone={isMobile}
+                onZoomIn={onZoomIn}
+                onZoomOut={onZoomOut}
+                onLocateMe={onLocateMe}
+                globeButton={
+                    <button
+                        className="zoom-btn"
+                        onClick={onToggleGlobe}
+                        title={globe ? translations.view.flat : translations.view.globe}
+                        aria-label={globe ? translations.view.flat : translations.view.globe}
+                    >
+                        <GlobeMapIcon flat={globe} size={22} />
+                    </button>
+                }
+                fullscreenButton={
                     <AnimatePresence initial={false}>
                         {uiVisible && !isMobile && (
                             <motion.button
@@ -203,20 +222,22 @@ const Overlay = ({
                                 title={isFullscreen ? translations.view.exitFullscreen : translations.view.fullscreen}
                                 aria-label={isFullscreen ? translations.view.exitFullscreen : translations.view.fullscreen}
                             >
-                                {isFullscreen ? <Minimize size={22} /> : <Maximize size={22} />}
+                                <MaximizeMinimizeIcon maximized={isFullscreen} size={22} />
                             </motion.button>
                         )}
                     </AnimatePresence>
+                }
+                hideButton={
                     <button
                         className="zoom-btn"
                         onClick={event => { trace(event.currentTarget); setUiVisible(!uiVisible); }}
                         title={uiVisible ? translations.view.hideUI : translations.view.showUI}
                         aria-label={uiVisible ? translations.view.hideUI : translations.view.showUI}
                     >
-                        {uiVisible ? <EyeOff size={22} /> : <Eye size={22} />}
+                        <EyeToggleIcon hidden={uiVisible} size={22} />
                     </button>
-                </Capsule>
-            </div>
+                }
+            />
 
             {/* BOTTOM CENTER: the dock grows into the layer panel */}
             <AnimatePresence>
@@ -230,32 +251,18 @@ const Overlay = ({
                         transition={springs.liquid}
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
-                        <LiquidSurface target={dockRef} maxRadius={32} pressable=".dock-btn, .dock-center-btn" />
-                        <motion.div
-                            className="morphing-dock"
-                            initial={false}
-                            animate={{
-                                width: showLayers ? Math.min(PANEL_WIDTH, windowWidth - 32) : dockWidth ?? 'auto',
-                                height: showLayers ? Math.min(panelHeight, windowHeight - 48) : 54,
-                                borderRadius: showLayers ? 32 : 27
-                            }}
-                            // opening rises first and then widens; closing narrows first and then sinks
-                            transition={{
-                                ...springs.liquid,
-                                height: { ...springs.liquid, delay: showLayers ? 0 : 0.12 },
-                                width: { ...springs.liquid, delay: showLayers ? 0.12 : 0 }
-                            }}
-                        >
+                        <LiquidSurface target={dockRef} radius={dockR} pressable=".dock-btn, .dock-center-btn" />
+                        <motion.div className="morphing-dock" style={{ width: dockW, height: dockH, borderRadius: dockR }}>
                             {/* the two contents cross: the leaving one is taken out of the layout at once */}
                             <AnimatePresence mode="popLayout" initial={false}>
                                 {showLayers ? (
                                     <motion.div
                                         key="panel"
                                         className="morphed-panel-content"
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                                        transition={{ duration: 0.25, delay: 0.1 }}
+                                        initial={{ opacity: 0, scale: 0.94, filter: 'blur(8px)' }}
+                                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                                        exit={{ opacity: 0, scale: 0.96, filter: 'blur(6px)', transition: { duration: 0.12 } }}
+                                        transition={{ duration: 0.3, delay: 0.14, ease: [0.23, 1, 0.32, 1] }}
                                     >
                                         <div ref={measurePanel}>
                                         <div className="panel-header">{translations.ui.mapLayers}</div>
@@ -282,10 +289,10 @@ const Overlay = ({
                                         key="dock"
                                         ref={measureDock}
                                         className="dock-buttons"
-                                        initial={{ opacity: 0, scale: 0.9 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                                        transition={{ duration: 0.2, delay: 0.12 }}
+                                        initial={{ opacity: 0, scale: 0.9, filter: 'blur(6px)' }}
+                                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                                        exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.1 } }}
+                                        transition={{ duration: 0.22, delay: 0.16, ease: [0.23, 1, 0.32, 1] }}
                                     >
                                         <button
                                             className={`dock-btn ${activeTool === 'marker' ? 'active' : ''}`}
@@ -294,7 +301,7 @@ const Overlay = ({
                                             aria-label={translations.tools.marker}
                                             aria-pressed={activeTool === 'marker'}
                                         >
-                                            <MapPin size={22} />
+                                            <Icon name="map-pin" />
                                         </button>
                                         <div className="dock-divider" />
                                         <div className="dock-btn-placeholder" />
@@ -306,7 +313,7 @@ const Overlay = ({
                                             aria-label={ruling && measurement ? translations.ui.clearMeasurement : translations.tools.measure}
                                             aria-pressed={ruling}
                                         >
-                                            <Ruler size={22} />
+                                            <Icon name="ruler" />
                                         </button>
                                     </motion.div>
                                 )}
@@ -320,11 +327,7 @@ const Overlay = ({
                                 aria-label={translations.tools.layers}
                                 aria-expanded={showLayers}
                             >
-                                <AnimatePresence mode="wait" initial={false}>
-                                    <motion.span key={showLayers ? 'close' : 'menu'} className="icon-swap" {...iconSwap}>
-                                        {showLayers ? <X size={22} /> : <Menu size={22} />}
-                                    </motion.span>
-                                </AnimatePresence>
+                                <MenuCloseIcon open={showLayers} size={22} />
                             </button>
                         </motion.div>
                     </motion.div>

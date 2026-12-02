@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Languages, X } from 'lucide-react';
+import { LanguagesCloseIcon } from './icons';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import SearchBar from './SearchBar';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
-import { iconSwap, springs, stagger } from '../../utils/animations';
+import { springs, stagger } from '../../utils/animations';
 import { liquidPath, ROW } from '../../utils/liquid';
 import type { SearchResult } from '../../utils/searchEngine';
 import type { SupportedLanguage, Translation } from '../../utils/translations';
@@ -11,9 +11,9 @@ import type { SupportedLanguage, Translation } from '../../utils/translations';
 const LANGUAGES: SupportedLanguage[] = ['en', 'bg', 'it'];
 
 /** the area the two shapes move in; open, either one fills it */
-const WIDTH = 400;
+const WIDTH = 360;
 const GAP = 12;
-const SEARCH_CLOSED = 260;
+const SEARCH_CLOSED = 248;
 const PHONE_SEARCH_CLOSED = 160;
 /** how much a pressed shape swells on every side */
 const PRESS_GROW = 3;
@@ -118,7 +118,7 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
 
             <motion.div
                 className="top-bar-search"
-                style={{ x: a0, width: searchWidth, height }}
+                style={{ x: a0, width: searchWidth, height, pointerEvents: langOpen && !phone ? 'none' : 'auto' }}
                 animate={{ opacity: langOpen && !phone ? 0 : 1 }}
                 transition={{ duration: 0.18 }}
                 onPointerDown={searchOpen ? undefined : pressOn(growA)}
@@ -138,7 +138,8 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
             {!phone && (
                 <motion.div
                     className="top-bar-lang"
-                    style={{ x: b0, width: langWidth }}
+                    // hidden inside the open search it must not take the search's clicks
+                    style={{ x: b0, width: langWidth, pointerEvents: searchOpen ? 'none' : 'auto' }}
                     animate={{ opacity: searchOpen ? 0 : 1 }}
                     transition={{ duration: 0.18 }}
                     onPointerDown={langOpen ? undefined : pressOn(growB)}
@@ -168,11 +169,7 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
                         aria-label={translations.ui.language}
                         aria-expanded={langOpen}
                     >
-                        <AnimatePresence mode="wait" initial={false}>
-                            <motion.span key={langOpen ? 'close' : 'languages'} className="icon-swap" {...iconSwap}>
-                                {langOpen ? <X size={22} /> : <Languages size={22} />}
-                            </motion.span>
-                        </AnimatePresence>
+                        <LanguagesCloseIcon open={langOpen} size={22} />
                     </button>
                 </motion.div>
             )}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Flag, Building2, Mountain, Home, TreePine, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { Icon, type StaticIconName } from './icons';
 import { springs } from '../../utils/animations';
 import type { SearchResult } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
@@ -20,13 +20,15 @@ interface SearchDropdownProps {
     translations: Translation;
 }
 
-const TYPES: Record<SearchResult['type'], { icon: LucideIcon; color: string }> = {
-    country: { icon: Flag, color: '#059669' },
-    capital: { icon: Building2, color: '#7c3aed' },
-    city: { icon: MapPin, color: '#2563eb' },
-    town: { icon: Home, color: '#0891b2' },
-    village: { icon: TreePine, color: '#4d7c0f' },
-    landmark: { icon: Mountain, color: '#b45309' }
+const TYPES: Record<SearchResult['type'], { icon: StaticIconName; color: string }> = {
+    country: { icon: 'flag', color: '#059669' },
+    capital: { icon: 'capital', color: '#7c3aed' },
+    city: { icon: 'city', color: '#2563eb' },
+    town: { icon: 'town', color: '#0891b2' },
+    village: { icon: 'village', color: '#4d7c0f' },
+    landmark: { icon: 'landmark', color: '#b45309' },
+    street: { icon: 'street', color: '#475569' },
+    district: { icon: 'district', color: '#db2777' }
 };
 
 const Highlighted = ({ text, highlight }: { text: string; highlight: string }) => {
@@ -48,8 +50,13 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
         observer.current.observe(body);
     };
 
+    // keeps the chosen row in view by scrolling the list alone: scrollIntoView also scrolled the
+    // clipped bar around it, and the search field jumped out of sight for a frame
     useEffect(() => {
-        list.current?.children[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+        const box = list.current, row = box?.children[selectedIndex] as HTMLElement | undefined;
+        if (!box || !row) return;
+        if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+        else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
     }, [selectedIndex]);
 
     return (
@@ -66,7 +73,7 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
                 >
                     <div ref={measure}>
                     {status === 'loading' && (
-                        <div className="search-message"><LoaderCircle size={18} className="spin" />{translations.search.loading}</div>
+                        <div className="search-message"><Icon name="spinner" size={18} className="spin" />{translations.search.loading}</div>
                     )}
                     {status === 'empty' && (
                         <div className="search-message">{translations.search.noResults} “{highlightText}”</div>
@@ -74,7 +81,7 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
                     {status === 'results' && (
                         <div ref={list} className="search-results" role="listbox">
                             {results.map((result, index) => {
-                                const { icon: Icon, color } = TYPES[result.type];
+                                const { icon, color } = TYPES[result.type];
                                 const typeLabel = translations.search[result.type];
                                 const name = (language === 'bg' ? result.nameBg : language === 'it' ? result.nameIt : undefined) ?? result.name;
                                 const country = result.countryCode ? regionNames.of(result.countryCode) : undefined;
@@ -91,12 +98,11 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
                                         onMouseEnter={() => onHover(index)}
                                         onClick={() => onSelect(result)}
                                     >
-                                        {index === selectedIndex && <motion.div layoutId="search-highlight" className="search-highlight" transition={springs.soft} />}
-                                        <div className="search-result-icon"><Icon size={16} /></div>
+                                        <div className="search-result-icon"><Icon name={icon} size={16} /></div>
                                         <div className="search-result-text">
                                             <div className="search-result-name"><Highlighted text={name} highlight={highlightText} /></div>
                                             {/* a country has no country: its line shows the English name when another one is displayed */}
-                                            <div className="search-result-sub">{result.type !== 'country' ? country : name !== result.name ? result.name : ''}</div>
+                                            <div className="search-result-sub">{result.type !== 'country' ? [result.context, country].filter(Boolean).join(', ') : name !== result.name ? result.name : ''}</div>
                                         </div>
                                         <div className="search-result-badge">{typeLabel}</div>
                                     </motion.div>

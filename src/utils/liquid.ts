@@ -50,11 +50,11 @@ export function tangentPoint(centre: Point, from: Point): Point {
  * (x = cb). Its waist is full height while the ends touch or overlap, thins as they part, and is gone
  * at NECK_REACH apart. The curves meet the circles at tangent points, so the outline has no corners.
  */
-export function neckPath(ca: number, cb: number, top = 0): string {
+export function neckPath(ca: number, cb: number, top = 0, reach = NECK_REACH): string {
     const between = cb - ca;
-    if (between <= 1 || between >= ROW + NECK_REACH) return '';
+    if (between <= 1 || between >= ROW + reach) return '';
     // how far the waist reaches from the middle line towards the top (R = flush with the pills' tops)
-    const waist = between <= ROW ? R : R * (1 - (between - ROW) / NECK_REACH) ** 1.5;
+    const waist = between <= ROW ? R : R * (1 - (between - ROW) / reach) ** 1.5;
     const mid: Point = [(ca + cb) / 2, top + R - waist];
     const a = tangentPoint([ca, top + R], mid);
     const b = tangentPoint([cb, top + R], mid);
@@ -70,6 +70,15 @@ export function liquidPath(a: Pill, b: Pill | null): string {
         ? neckPath(a.x1 - R, b.x0 + R, a.top)
         : '';
     return pillPath(a) + pillPath(b) + neck;
+}
+
+/**
+ * The neck between two capsules stacked in a column (ROW wide, left edge at x0): an upper one whose
+ * bottom end circle is centred at y = ca and a lower one whose top end circle is centred at y = cb.
+ * It is neckPath turned a quarter clockwise, which keeps its winding, so it still joins the union.
+ */
+export function columnNeckPath(ca: number, cb: number, x0: number, reach = NECK_REACH): string {
+    return neckPath(ca, cb, 0, reach).replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x: string, y: string) => `${fmt(x0 + ROW - Number(y))},${x}`);
 }
 
 /** a circle, clockwise; a pressed button's swell on its capsule */

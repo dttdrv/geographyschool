@@ -80,11 +80,11 @@ function assertCoordsInCanvas(commands: ParsedCommand[], label: string, min = 1,
     }
 }
 
-test('all 17 required static icons exist with valid paths inside the 24x24 canvas', () => {
+test('all 19 required static icons exist with valid paths inside the 24x24 canvas', () => {
     const required = [
         'plus', 'minus', 'locate', 'map-pin', 'ruler', 'check', 'chevron-down',
         'copy', 'external-link', 'trash', 'flag', 'capital', 'city', 'town',
-        'village', 'landmark', 'spinner',
+        'village', 'landmark', 'street', 'district', 'spinner',
     ];
     assert.deepEqual([...STATIC_ICON_NAMES].sort(), [...required].sort());
 

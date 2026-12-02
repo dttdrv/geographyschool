@@ -2,7 +2,7 @@
 // at its reach, and be flush with the pills' tops once they touch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { neckPath, tangentPoint, liquidPath, swellPath, roundRectPath, NECK_REACH, ROW } from '../src/utils/liquid.ts';
+import { neckPath, columnNeckPath, tangentPoint, liquidPath, swellPath, roundRectPath, NECK_REACH, ROW } from '../src/utils/liquid.ts';
 
 const R = ROW / 2;
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -66,4 +66,24 @@ test('a swell bulges only near the press and keeps the rest of the outline', () 
     for (const [x, y] of swollen) assert.ok(x >= -3 - 1e-9 && x <= 51 + 1e-9 && y >= -3 - 1e-9 && y <= 95 + 1e-9);
     // no grow: the plain rounded rectangle
     assert.equal(swellPath(0, 0, 48, 92, 24, 24, 23, 0, 24), roundRectPath(0, 0, 48, 92, 24));
+});
+
+test('a column neck is the row neck turned a quarter: centred on the column, flush once the ends touch', () => {
+    const d = columnNeckPath(100, 140, 12, 6);
+    const xs = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => Number(m[1]));
+    const ys = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => Number(m[2]));
+    // symmetric about the column's middle line x = 12 + 24, and between the two end circles
+    assert.ok(Math.abs(Math.min(...xs) + Math.max(...xs) - 2 * 36) < 0.05);
+    assert.ok(Math.min(...ys) >= 100 && Math.max(...ys) <= 140);
+    // apart by more than the reach: no neck
+    assert.equal(columnNeckPath(100, 100 + ROW + 6, 12, 6), '');
+});
+
+test('a column neck winds the same way as the row neck, so the union fills it', () => {
+    // shoelace over the path's points (curve control points included: fine for the sign)
+    const area = (d: string) => {
+        const p = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+        return p.reduce((sum, [x, y], i) => { const [nx, ny] = p[(i + 1) % p.length]; return sum + x * ny - nx * y; }, 0);
+    };
+    assert.equal(Math.sign(area(columnNeckPath(100, 150, 12, 6))), Math.sign(area(neckPath(100, 150, 0, 6))));
 });

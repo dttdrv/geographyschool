@@ -41,6 +41,8 @@ export interface Translation {
         town: string;
         village: string;
         landmark: string;
+        street: string;
+        district: string;
     };
     legend: {
         precipitation: string;
@@ -119,7 +121,9 @@ export const translations: Record<SupportedLanguage, Translation> = {
             city: 'City',
             town: 'Town',
             village: 'Village',
-            landmark: 'Landmark'
+            landmark: 'Landmark',
+            street: 'Street',
+            district: 'District'
         },
         legend: {
             precipitation: 'Precipitation',
@@ -195,7 +199,9 @@ export const translations: Record<SupportedLanguage, Translation> = {
             city: 'Град',
             town: 'Градче',
             village: 'Село',
-            landmark: 'Забележителност'
+            landmark: 'Забележителност',
+            street: 'Улица',
+            district: 'Квартал'
         },
         legend: {
             precipitation: 'Валежи',
@@ -271,7 +277,9 @@ export const translations: Record<SupportedLanguage, Translation> = {
             city: 'Città',
             town: 'Cittadina',
             village: 'Villaggio',
-            landmark: 'Punto di interesse'
+            landmark: 'Punto di interesse',
+            street: 'Via',
+            district: 'Quartiere'
         },
         legend: {
             precipitation: 'Precipitazioni',

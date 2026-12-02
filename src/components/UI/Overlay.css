@@ -197,9 +197,6 @@
     color: var(--ink-faint);
 }
 
-.search-dropdown {
-    border-top: 1px solid var(--hairline);
-}
 
 .search-message {
     display: flex;
@@ -212,6 +209,8 @@
 }
 
 .search-results {
+    /* the rows' offsets are measured from here when the list scrolls to the chosen one */
+    position: relative;
     max-height: 320px;
     padding: 6px 4px 8px 8px;
     overflow-y: auto;
@@ -227,20 +226,21 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    border-radius: 14px;
+    border-radius: 24px;
     cursor: pointer;
+    transition: background-color 0.12s ease;
 }
 
 .search-result > * {
     position: relative;
 }
 
-.search-highlight {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
+/* the chosen row is tinted in place: a highlight that travelled between rows lagged behind the list
+   while it was still growing */
+.search-result[aria-selected='true'] {
     background: var(--accent-soft);
 }
+
 
 .search-result-icon {
     width: 32px;
@@ -384,19 +384,23 @@
 }
 
 /* ---------- bottom right: map buttons ---------- */
-.bottom-right-stack,
-.map-buttons {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-}
-
+/* the map buttons: one liquid outline (RightStack), its capsules' buttons placed over their parts;
+   only the buttons take clicks, so the empty stack left when the UI hides lets the map through */
 .bottom-right-stack {
     position: absolute;
     bottom: 24px;
     right: 24px;
     z-index: 1005;
+    width: 48px;
+    isolation: isolate;
+    pointer-events: none;
+}
+
+.bottom-right-stack > .control-group {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
 }
 
 /* buttons that belong together share one glass capsule, split by a hairline */
