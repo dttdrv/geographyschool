@@ -87,3 +87,20 @@ test('a column neck winds the same way as the row neck, so the union fills it', 
     };
     assert.equal(Math.sign(area(columnNeckPath(100, 150, 12, 6))), Math.sign(area(neckPath(100, 150, 0, 6))));
 });
+
+test('a rounded rectangle\'s corners are quarter circles of its radius, for any radius', () => {
+    for (const r of [8, 24, 44]) {
+        const d = roundRectPath(10, 20, 300, 400, r);
+        // corner circle centres, clockwise from the top right
+        const centres = [[310 - r, 20 + r], [310 - r, 420 - r], [10 + r, 420 - r], [10 + r, 20 + r]];
+        const pts = [...d.matchAll(/A([\d.]+),([\d.]+) 0 0 1 ([\d.]+),([\d.]+)/g)];
+        assert.equal(pts.length, 4);
+        pts.forEach((m, i) => {
+            assert.equal(Number(m[1]), r);
+            const [cx, cy] = centres[i];
+            assert.ok(Math.abs(Math.hypot(Number(m[3]) - cx, Number(m[4]) - cy) - r) < 0.01, `arc ${i} end off its circle at r=${r}`);
+        });
+        // the path starts at the top edge where the top-left corner circle ends
+        assert.ok(d.startsWith(`M${10 + r},20`), `start ${d.slice(0, 12)} at r=${r}`);
+    }
+});

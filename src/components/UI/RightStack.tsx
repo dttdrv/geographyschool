@@ -134,14 +134,21 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
     ];
 
     return (
-        <div ref={box} className="bottom-right-stack" style={{ height }}>
+        <motion.div
+            ref={box}
+            className="bottom-right-stack"
+            style={{ height, transformOrigin: '100% 100%' }}
+            initial={{ opacity: 0, scale: 0.72 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', duration: 0.7, bounce: 0.28, delay: 0.2 }}
+        >
             <LiquidGlass outline={outline} width={`${ROW + 2 * PAD}px`} height={`${height + 2 * PAD}px`} />
             {groups.map((buttons, i) => (
                 <StackGroup key={i} index={i} top={edges[i][0]} bottom={edges[i][1]} shown={i === 2 || visible}>
                     {buttons}
                 </StackGroup>
             ))}
-        </div>
+        </motion.div>
     );
 };
 

@@ -68,7 +68,17 @@ function placeIcon(id: string): ImageData | null {
     return ctx.getImageData(0, 0, size, size);
 }
 
-const PIN_SVG = '<svg viewBox="0 0 28 36" width="28" height="36" aria-hidden="true"><path d="M14 35C14 35 26 22.5 26 13.5a12 12 0 1 0-24 0C2 22.5 14 35 14 35Z" fill="#ef4444" stroke="#fff" stroke-width="2"/><circle cx="14" cy="13.5" r="4.5" fill="#fff"/></svg>';
+// a round head on a short tapered point: lit from above (gradient and a soft gloss), a white rim, a white core
+const PIN_SVG = `<svg viewBox="0 0 32 42" width="32" height="42" aria-hidden="true">
+<defs>
+<linearGradient id="pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7a"/><stop offset="1" stop-color="#d91a3c"/></linearGradient>
+<radialGradient id="pin-gloss" cx="0.38" cy="0.28" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<path d="M16 40.5C14.6 36.4 12.2 33.4 9.4 30.9A14 14 0 1 1 22.6 30.9C19.8 33.4 17.4 36.4 16 40.5Z" fill="url(#pin-fill)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="16" cy="18.5" r="12.5" fill="url(#pin-gloss)"/>
+<circle cx="16" cy="18.5" r="5.2" fill="#fff"/>
+<circle cx="16" cy="18.5" r="2.2" fill="#d91a3c" opacity="0.9"/>
+</svg>`;
 
 const icon = (paths: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const ICON_COPY = icon('<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>');

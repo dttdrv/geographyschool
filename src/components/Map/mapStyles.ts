@@ -81,8 +81,8 @@ const OTM_FULL = 6.5;
 const NATIONAL_TOPO_FROM = 9;
 const NATIONAL_TOPO_FULL = 10;
 
-// pure white land for political outline/contour exercises; sea stays blue
-const LAND = '#ffffff';
+// light grey land (90% lightness: pure white glared) for political outline/contour exercises; sea stays blue
+const LAND = '#e6e6e6';
 const WATER = '#a8d4ee';
 
 /** label and line colours that depend on the basemap underneath */

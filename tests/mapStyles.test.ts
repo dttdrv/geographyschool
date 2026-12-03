@@ -58,11 +58,11 @@ test('basemap registry order, attribution, ink, 3D building styles, and translat
     }
 });
 
-test('political basemap has pure white land, blue water, and no country fill or hover source', () => {
-    assert.equal(INK.political.background, '#ffffff');
+test('political basemap has light grey land at 90% lightness, blue water, and no country fill or hover source', () => {
+    assert.equal(INK.political.background, '#e6e6e6');
     const bg = mapStyle.layers.find(layer => layer.id === 'background');
     assert.equal(bg?.type, 'background');
-    assert.equal(bg.paint?.['background-color'], '#ffffff');
+    assert.equal(bg.paint?.['background-color'], '#e6e6e6');
 
     const water = mapStyle.layers.find(layer => layer.id === 'water');
     assert.equal(water?.type, 'fill');

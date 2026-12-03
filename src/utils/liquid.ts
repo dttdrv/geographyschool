@@ -25,12 +25,9 @@ const pt = ([x, y]: Point) => `${fmt(x)},${fmt(y)}`;
 
 /** a pill, or a rounded panel when taller than its row */
 export function pillPath({ x0, x1, top: y0, height, grow }: Pill): string {
-    const left = x0 - grow, right = x1 + grow, top = y0 - grow, bottom = y0 + height + grow;
+    const left = x0 - grow, right = x1 + grow;
     if (right - left < 1) return '';
-    const r = Math.min(R + grow, (right - left) / 2, (bottom - top) / 2);
-    const arc = (to: Point) => `A${fmt(r)},${fmt(r)} 0 0 1 ${pt(to)}`;
-    return `M${pt([left + r, top])}H${fmt(right - r)}${arc([right, top + r])}V${fmt(bottom - r)}${arc([right - r, bottom])}`
-        + `H${fmt(left + r)}${arc([left, bottom - r])}V${fmt(top + r)}${arc([left + r, top])}Z`;
+    return roundRectPath(left, y0 - grow, right - left, height + 2 * grow, R + grow);
 }
 
 /** the point where a line from `from` touches the circle (centre, radius R), on the side nearer the top */
@@ -88,11 +85,12 @@ export function circlePath(cx: number, cy: number, r: number): string {
 }
 
 /** a rectangle with corner radius r (clipped to half the shorter side), clockwise */
-export function roundRectPath(x: number, y: number, width: number, height: number, r: number): string {
-    return pillPath({ x0: x, x1: x + width, top: y, height, grow: 0 }).replace(/A[\d.]+,[\d.]+/g, () => {
-        const radius = Math.min(r, width / 2, height / 2);
-        return `A${fmt(radius)},${fmt(radius)}`;
-    });
+export function roundRectPath(left: number, top: number, width: number, height: number, r: number): string {
+    const right = left + width, bottom = top + height;
+    r = Math.max(0, Math.min(r, width / 2, height / 2));
+    const arc = (to: Point) => `A${fmt(r)},${fmt(r)} 0 0 1 ${pt(to)}`;
+    return `M${pt([left + r, top])}H${fmt(right - r)}${arc([right, top + r])}V${fmt(bottom - r)}${arc([right - r, bottom])}`
+        + `H${fmt(left + r)}${arc([left, bottom - r])}V${fmt(top + r)}${arc([left + r, top])}Z`;
 }
 
 const smoothstep = (edge0: number, edge1: number, x: number) => {

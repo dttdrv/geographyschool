@@ -16,7 +16,8 @@ body {
   margin: 0;
   min-width: 320px;
   overflow: hidden;
-  background: #0b1020;
+  /* the pale grey-blue of the map's sea and sky, so the map fades in from a colour near its own */
+  background: #e8eef5;
   /* allows scroll/pan but no pinch zoom of the page itself */
   touch-action: manipulation;
   overscroll-behavior: none;

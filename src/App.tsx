@@ -55,6 +55,8 @@ function App() {
   }, []);
 
   const handleToolDone = useCallback(() => setActiveTool(null), []);
+  const [mapReady, setMapReady] = useState(false);
+  const handleReady = useCallback(() => setMapReady(true), []);
   const handleLocationSelect = useCallback((place: SearchResult) =>
     mapRef.current?.flyToLocation([place.lng, place.lat], place.zoom, undefined, place.name), []);
 
@@ -75,6 +77,7 @@ function App() {
             currentLang={currentLang}
             globe={globe}
             terrain3d={terrain3d}
+            onReady={handleReady}
           />
         </Suspense>
         <Overlay
@@ -103,6 +106,7 @@ function App() {
           onZoomIn={useCallback(() => mapRef.current?.zoomIn(), [])}
           onZoomOut={useCallback(() => mapRef.current?.zoomOut(), [])}
           onLocateMe={useCallback(() => mapRef.current?.locateMe() ?? Promise.resolve(), [])}
+          ready={mapReady}
         />
       </div>
     </MotionConfig>

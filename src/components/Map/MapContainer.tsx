@@ -9,6 +9,8 @@ export interface MapContainerProps {
     onMeasure: (measurement: string) => void;
     onToolDone: () => void;
     onMeasureClear: () => void;
+    /** the map has drawn its first view */
+    onReady: () => void;
     activeLayer: MapStyleId;
     showGraticules: boolean;
     showLabels: boolean;
@@ -42,7 +44,7 @@ const MapContainer = forwardRef<MapRef, MapContainerProps>((props, ref) => {
 
     useEffect(() => {
         const created = createMapController(container.current!, {
-            onLoad: () => setLoaded(true),
+            onLoad: () => { setLoaded(true); latest.current.onReady(); },
             onMeasure: text => latest.current.onMeasure(text),
             onToolDone: () => latest.current.onToolDone(),
             onMeasureClear: () => latest.current.onMeasureClear(),

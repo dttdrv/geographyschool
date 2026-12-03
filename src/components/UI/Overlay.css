@@ -506,7 +506,6 @@
 
 .dock-btn.active {
     color: var(--accent);
-    background: var(--accent-soft);
 }
 
 .dock-divider {

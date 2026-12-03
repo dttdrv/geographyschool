@@ -20,19 +20,23 @@ import LayerMenu from './LayerMenu';
 export type Language = SupportedLanguage;
 
 const PANEL_WIDTH = 360;
-const PANEL_RADIUS = 32;
+const PANEL_RADIUS = 44;
 const DOCK_HEIGHT = 54;
 
-/** how far the corners have settled from round to the panel's radius */
-const settle = (p: number) => {
-    const t = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
-    return t * t * (3 - 2 * t);
-};
+/** the glass pieces rise out of the map once it has loaded, one after another, each from its own edge */
+const emerge = (delay: number, origin: string) => ({
+    initial: { opacity: 0, scale: 0.72 },
+    animate: { opacity: 1, scale: 1 },
+    transition: { type: 'spring' as const, duration: 0.7, bounce: 0.28, delay },
+    style: { transformOrigin: origin }
+});
 /** the panel around its content: the content's padding and the close button's row */
 const PANEL_CHROME = 22 + 8 + 64;
 const MOBILE_BREAKPOINT = 768;
 
 interface OverlayProps {
+    /** the map has loaded: the controls appear with it, not over an empty screen */
+    ready: boolean;
     onToolChange: (tool: MapTool) => void;
     onLayerChange: (layer: MapStyleId) => void;
     measurement: string;
@@ -72,7 +76,7 @@ const Overlay = ({
     currentLang, onLangChange, translations, currentLayer,
     showGraticules, onToggleGraticules, showLabels, onToggleLabels, showBorders, onToggleBorders, terrain3d, onToggleTerrain3d,
     selectedAdminCountry, onSelectAdminCountry, activeTool, globe, onToggleGlobe,
-    onLocationSelect, onZoomIn, onZoomOut, onLocateMe
+    onLocationSelect, onZoomIn, onZoomOut, onLocateMe, ready
 }: OverlayProps) => {
     const [showLayers, setShowLayers] = useState(false);
     // one panel at a time: opening the menu closes search and language, and they close the menu
@@ -115,10 +119,10 @@ const Overlay = ({
     const dockW = useTransform([progress, closedWidth, openWidth], ([p, from, to]: number[]) => from + (to - from) * p);
     const dockH = useTransform([progress, openHeight], ([p, to]: number[]) => DOCK_HEIGHT + (to - DOCK_HEIGHT) * p);
     const dockSize = useMemo((): [MotionValue<number>, MotionValue<number>] => [dockW, dockH], [dockW, dockH]);
-    const dockR = useTransform([dockW, dockH, progress], ([w, h, p]: number[]) => {
-        const round = Math.min(w, h) / 2;
-        return round + (Math.min(PANEL_RADIUS, round) - round) * settle(p);
-    });
+    // from the dock's pill ends to the panel's corners in step with the spring, never rounder than the shape allows:
+    // one smooth path, where settling from a big round blob made the corners jump at the end
+    const dockR = useTransform([dockW, dockH, progress], ([w, h, p]: number[]) =>
+        Math.min(Math.min(w, h) / 2, DOCK_HEIGHT / 2 + (PANEL_RADIUS - DOCK_HEIGHT / 2) * p));
 
     // stays correct when the user leaves fullscreen with Escape
     useEffect(() => {
@@ -152,13 +156,11 @@ const Overlay = ({
         <div className="overlay-container">
             {/* TOP CENTER: search and language, one piece of glass (TopBar) */}
             <AnimatePresence>
-                {uiVisible && (
+                {ready && uiVisible && (
                     <motion.div
                         className="top-center-group"
-                        initial={{ y: -80, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: -80, opacity: 0 }}
-                        transition={springs.snappy}
+                        {...emerge(0.05, '50% 0')}
+                        exit={{ y: -80, opacity: 0, transition: springs.snappy }}
                     >
                         <TopBar
                             translations={translations}
@@ -175,13 +177,11 @@ const Overlay = ({
 
             {/* BOTTOM LEFT: coordinates and scale */}
             <AnimatePresence>
-                {uiVisible && !isMobile && (
+                {ready && uiVisible && !isMobile && (
                     <motion.div
                         className="bottom-left-stack"
-                        initial={{ x: -80, opacity: 0 }}
-                        animate={{ x: 0, opacity: 1 }}
-                        exit={{ x: -80, opacity: 0 }}
-                        transition={springs.snappy}
+                        {...emerge(0.3, '0 100%')}
+                        exit={{ x: -80, opacity: 0, transition: springs.snappy }}
                     >
                         <CoordinatesReadout onDark={onDark} />
                     </motion.div>
@@ -190,7 +190,7 @@ const Overlay = ({
 
             {/* BOTTOM RIGHT: zoom; locate and globe; fullscreen and "hide UI", as one liquid stack
                 that runs into the last button when the UI hides */}
-            <RightStack
+            {ready && <RightStack
                 translations={translations}
                 visible={uiVisible}
                 phone={isMobile}
@@ -235,18 +235,16 @@ const Overlay = ({
                         <EyeToggleIcon hidden={uiVisible} size={22} />
                     </button>
                 }
-            />
+            />}
 
             {/* BOTTOM CENTER: the dock grows into the layer panel */}
             <AnimatePresence>
-                {uiVisible && (
+                {ready && uiVisible && (
                     <motion.div
                         className="dock-wrapper"
                         ref={dockRef}
-                        initial={{ y: 80, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: 80, opacity: 0 }}
-                        transition={springs.liquid}
+                        {...emerge(0.12, '50% 100%')}
+                        exit={{ y: 80, opacity: 0, transition: springs.liquid }}
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
                         <LiquidSurface target={dockRef} radius={dockR} size={dockSize} pressable=".dock-btn, .dock-center-btn" />
