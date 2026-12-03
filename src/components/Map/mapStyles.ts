@@ -1,4 +1,4 @@
-import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 
 export type MapStyleId = 'political' | 'satellite' | 'topographic';
@@ -13,10 +13,11 @@ export const MAP_STYLES: Record<MapStyleId, { isDark: boolean }> = {
 
 /** credit lines; a part with a link is shown as one (EOX and OGD providers ask for links) */
 export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> = {
-    political: [{ text: '© OpenStreetMap · OpenMapTiles · OpenFreeMap' }],
+    political: [{ text: '© OpenStreetMap · OpenMapTiles · OpenFreeMap · 3D buildings ' }, { text: 'Overture Maps', href: 'https://overturemaps.org' }],
     satellite: [
         { text: 'EOxCloudless 2024', href: 'https://cloudless.eox.at' },
-        { text: ' by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024) · Esri, Maxar, Earthstar Geographics · © OpenStreetMap' }
+        { text: ' by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024) · Esri, Maxar, Earthstar Geographics · © OpenStreetMap · 3D buildings ' },
+        { text: 'Overture Maps', href: 'https://overturemaps.org' }
     ],
     topographic: [
         { text: '© OpenTopoMap', href: 'https://opentopomap.org' },
@@ -32,7 +33,8 @@ export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> 
         { text: 'BGMountains', href: 'https://kade.si' },
         { text: ' (CC BY-SA 4.0) · ' },
         { text: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' },
-        { text: ' · © OpenStreetMap' }
+        { text: ' · © OpenStreetMap · 3D buildings ' },
+        { text: 'Overture Maps', href: 'https://overturemaps.org' }
     ]
 };
 
@@ -233,25 +235,37 @@ const featureLayers: LayerSpecification[] = [
 ];
 
 /** extruded 3D buildings drawn above all three basemaps (including satellite and topo rasters) only while 3D mode is on */
-const building3dLayer: LayerSpecification = {
+// 3D buildings come from Overture Maps (OpenStreetMap plus Microsoft, Google and Esri footprints: far more buildings
+// than OSM alone, measured at 1.9x the map bytes over Sofia), streamed from its PMTiles archive. The source and
+// layer are added the first time 3D is turned on (mapController), so the 2D maps never ask for them.
+export const BUILDINGS_SOURCE_ID = 'buildings';
+export const BUILDINGS_SOURCE: SourceSpecification = {
+    type: 'vector',
+    url: 'pmtiles://https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles'
+};
+/** the layer the 3D buildings are inserted under: above satellite and topographic rasters, below regions and borders */
+export const BUILDING_3D_BEFORE = 'admin-fill';
+const FLOOR_METRES = 3.2;
+export const BUILDING_3D_LAYER: LayerSpecification = {
     id: BUILDING_3D_LAYER_ID,
     type: 'fill-extrusion',
-    source: 'omt',
+    source: BUILDINGS_SOURCE_ID,
     'source-layer': 'building',
     minzoom: 13,
-    filter: ['!', ['has', 'hide_3d']],
+    filter: ['!=', ['get', 'is_underground'], true],
     layout: { visibility: 'none' },
     paint: {
         'fill-extrusion-color': BUILDING_3D_STYLE.political.color,
+        // measured height, else floors, else a two-storey house; it grows from 0 so buildings rise instead of popping in
         'fill-extrusion-height': [
             'interpolate', ['linear'], ['zoom'],
             13, 0,
-            13.6, ['coalesce', ['get', 'render_height'], 6]
+            13.6, ['coalesce', ['get', 'height'], ['case', ['has', 'num_floors'], ['*', ['to-number', ['get', 'num_floors']], FLOOR_METRES], 6]]
         ],
         'fill-extrusion-base': [
             'interpolate', ['linear'], ['zoom'],
             13, 0,
-            13.6, ['coalesce', ['get', 'render_min_height'], 0]
+            13.6, ['coalesce', ['get', 'min_height'], 0]
         ],
         'fill-extrusion-opacity': BUILDING_3D_STYLE.political.opacity,
         'fill-extrusion-vertical-gradient': true
@@ -430,7 +444,6 @@ export const mapStyle: StyleSpecification = {
         // and wherever Esri has no photo at that zoom
         { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
         { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
-        building3dLayer,
         { id: 'admin-fill', type: 'fill', source: 'admin', paint: { 'fill-color': ADMIN_RED, 'fill-opacity': 0.06 } },
         { id: 'admin-line', type: 'line', source: 'admin', paint: { 'line-color': ADMIN_RED, 'line-width': 1.6, 'line-dasharray': [2, 2] } },
         boundary('border-state', is('admin_level', 4), {

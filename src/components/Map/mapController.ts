@@ -5,13 +5,15 @@ import type { Feature, FeatureCollection } from 'geojson';
 import {
     mapStyle, textField, INK, FEATURE_LAYER_IDS,
     TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
-    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_STYLE, RELIEF_SHADE_LAYER_ID,
+    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_LAYER, BUILDING_3D_BEFORE, BUILDING_3D_STYLE,
+    BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
     type MapLanguage, type MapStyleId
 } from './mapStyles';
 import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
 import { publishCoords } from '../../utils/coords';
 import { starfieldUrl } from './starfield';
+import { ensurePmtilesProtocol } from './pmtilesProtocol';
 import { setSearchView } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
@@ -190,7 +192,16 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         setVisible(ADMIN_LABEL_LAYER_ID, labelsVisible);
     };
 
+    // the Overture buildings join the style the first time 3D is turned on, so 2D never fetches their archive
+    const ensureBuildings = () => {
+        if (map.getSource(BUILDINGS_SOURCE_ID)) return;
+        ensurePmtilesProtocol();
+        map.addSource(BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE);
+        map.addLayer(BUILDING_3D_LAYER, BUILDING_3D_BEFORE);
+    };
+
     const syncBuilding3DStyle = () => {
+        if (!map.getLayer(BUILDING_3D_LAYER_ID)) return;
         const style = BUILDING_3D_STYLE[basemap];
         map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-color', style.color);
         map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-opacity', style.opacity);
@@ -220,6 +231,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             map.touchZoomRotate.enableRotation();
             map.keyboard.enableRotation();
             map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: TERRAIN_EXAGGERATION });
+            ensureBuildings();
             syncBuilding3DStyle();
             setVisible(BUILDING_3D_LAYER_ID, true);
             map.easeTo({ pitch: Math.max(map.getPitch(), TERRAIN_DEFAULT_PITCH), duration: TERRAIN_EASE_MS, easing: t => 1 - (1 - t) ** 3 });

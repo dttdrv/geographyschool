@@ -6,6 +6,10 @@ import {
     ADMIN_LABEL_LAYER_ID,
     ATTRIBUTION,
     BUILDING_3D_LAYER_ID,
+    BUILDING_3D_LAYER,
+    BUILDING_3D_BEFORE,
+    BUILDINGS_SOURCE_ID,
+    BUILDINGS_SOURCE,
     BUILDING_3D_STYLE,
     DEM_TILES,
     FEATURE_LAYER_IDS,
@@ -118,7 +122,8 @@ test('DEM and topographic raster sources start hidden and national sheets are st
     assert.equal(relief.paint?.['color-relief-opacity'], 0);
     assert.equal(hillshade.paint?.['hillshade-exaggeration'], 0);
 
-    for (const id of [...TOPO_LAYER_IDS, BUILDING_3D_LAYER_ID]) {
+    assert.equal(BUILDING_3D_LAYER.layout?.visibility, 'none', 'the 3D building layer must be added hidden');
+    for (const id of TOPO_LAYER_IDS) {
         const layer = byId.get(id);
         assert.ok(layer, `missing layer ${id}`);
         assert.equal(layer.layout?.visibility, 'none', `${id} must start hidden`);
@@ -145,24 +150,30 @@ test('topographic, feature, satellite, 3D building, and label layers are ordered
     assert.ok(indexOf('topo-ign') < indexOf('topo-swisstopo'), 'swisstopo must sit above IGN France');
     assert.ok(indexOf('topo-swisstopo') < indexOf('topo-basemap-at'), 'transparent-edge basemap.at must sit above swisstopo');
     assert.ok(maxTopoRaster < indexOf('satellite-overview'), 'satellite must cover topographic rasters');
-    assert.ok(indexOf('satellite') < indexOf(BUILDING_3D_LAYER_ID), '3D buildings must render above satellite and topo rasters');
-    assert.ok(indexOf(BUILDING_3D_LAYER_ID) < indexOf('border-country'), 'borders must stay above 3D buildings');
+    // the 3D buildings are inserted right under BUILDING_3D_BEFORE when 3D is first turned on
+    assert.equal(indexOf(BUILDING_3D_BEFORE), indexOf('satellite') + 1, '3D buildings must render right above satellite and topo rasters');
+    assert.ok(indexOf(BUILDING_3D_BEFORE) < indexOf('border-country'), 'borders must stay above 3D buildings');
+    assert.ok(indexOf(BUILDING_3D_LAYER_ID) === -1 && !(BUILDINGS_SOURCE_ID in mapStyle.sources), '2D must not load the building archive');
     assert.ok(indexOf('border-country') < indexOf('label-country'), 'labels must stay above borders');
     assert.ok(indexOf('label-country') < indexOf(ADMIN_LABEL_LAYER_ID), 'admin region names must stay legible above background labels');
 });
 
-test('3D building extrusion layer uses OpenFreeMap render_height and render_min_height from z13', () => {
-    const b3d = mapStyle.layers.find(layer => layer.id === BUILDING_3D_LAYER_ID);
-    assert.ok(b3d && b3d.type === 'fill-extrusion');
-    assert.equal(b3d.source, 'omt');
+test('3D building extrusion layer uses Overture height, floors and min_height from z13', () => {
+    const b3d = BUILDING_3D_LAYER;
+    assert.ok(b3d.type === 'fill-extrusion');
+    assert.equal(b3d.source, BUILDINGS_SOURCE_ID);
+    assert.ok(BUILDINGS_SOURCE.type === 'vector' && BUILDINGS_SOURCE.url?.startsWith('pmtiles://https://'));
     assert.equal(b3d['source-layer'], 'building');
     assert.equal(b3d.minzoom, 13);
     // the height grows from 0 at the layer's first zoom, so buildings rise instead of popping in
     const height = b3d.paint?.['fill-extrusion-height'] as unknown[];
     assert.deepEqual(height.slice(0, 4), ['interpolate', ['linear'], ['zoom'], 13]);
     assert.equal(height[4], 0);
-    assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-height']).includes('render_height'));
-    assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-base']).includes('render_min_height'));
+    assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-height']).includes('"height"'));
+    assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-height']).includes('num_floors'));
+    assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-base']).includes('min_height'));
+    // the layer must be valid against the source it is added to
+    assert.deepEqual(validateStyleMin({ ...mapStyle, sources: { ...mapStyle.sources, [BUILDINGS_SOURCE_ID]: BUILDINGS_SOURCE }, layers: [...mapStyle.layers, b3d] }), []);
 });
 
 test('relief shading for the 3D political map is a hidden grey hillshade under the water', () => {
@@ -172,4 +183,26 @@ test('relief shading for the 3D political map is a hidden grey hillshade under t
     assert.equal(shade.source, 'dem');
     assert.equal(shade.layout?.visibility, 'none');
     assert.ok(ids.indexOf(RELIEF_SHADE_LAYER_ID) < ids.indexOf('water'));
+});
+
+test('every fontstack the style names is served by this site', async () => {
+    const { existsSync } = await import('node:fs');
+    const fonts = new Set<string>();
+    const walk = (value: unknown): void => {
+        if (Array.isArray(value)) value.forEach(walk);
+        else if (value && typeof value === 'object') {
+            for (const [key, inner] of Object.entries(value)) {
+                if (key === 'text-font' && Array.isArray(inner)) inner.forEach(font => fonts.add(String(font)));
+                else walk(inner);
+            }
+        }
+    };
+    walk([...mapStyle.layers, BUILDING_3D_LAYER]);
+    assert.ok(fonts.size > 0);
+    // a missing fontstack is answered with the page's HTML, which MapLibre cannot parse ("Unimplemented type: 4")
+    for (const font of fonts) {
+        for (const range of ['0-255', '1024-1279']) {
+            assert.ok(existsSync(new URL(`../public/fonts/glyphs/${font}/${range}.pbf`, import.meta.url)), `${font} ${range} is not in public/fonts/glyphs`);
+        }
+    }
 });
