@@ -28,6 +28,8 @@ export const STATIC_ICON_NAMES = [
     'landmark',
     'street',
     'district',
+    'continent',
+    'ocean',
     'spinner',
 ] as const;
 
@@ -137,6 +139,17 @@ export const STATIC_ICONS: Record<StaticIconName, readonly StaticPath[]> = {
     ],
     landmark: [
         { d: 'M3 19.5 L9.5 6.5 L14 14.5 L16.5 10.5 L21 19.5 Z', body: true },
+    ],
+    // a globe: its outline, the equator and one meridian
+    continent: [
+        { d: 'M12 3.5 A8.5 8.5 0 1 1 11.99 3.5 Z' },
+        { d: 'M3.5 12 L20.5 12' },
+        { d: 'M12 3.5 C8.6 7.2 8.6 16.8 12 20.5 C15.4 16.8 15.4 7.2 12 3.5 Z' },
+    ],
+    // two waves
+    ocean: [
+        { d: 'M3.5 9.5 C5.5 7.5 7.5 7.5 9.5 9.5 C11.5 11.5 13.5 11.5 15.5 9.5 C17.5 7.5 19.5 7.5 20.5 8.5' },
+        { d: 'M3.5 15.5 C5.5 13.5 7.5 13.5 9.5 15.5 C11.5 17.5 13.5 17.5 15.5 15.5 C17.5 13.5 19.5 13.5 20.5 14.5' },
     ],
     spinner: [
         { d: 'M12 3.5 A8.5 8.5 0 1 1 3.5 12' },

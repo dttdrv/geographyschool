@@ -18,6 +18,9 @@ import {
     TOPO_OVERVIEW_LAYER_IDS,
     TOPO_RASTER_LAYER_IDS,
     TOPO_RELIEF_OPACITY,
+    RELIEF_SHADE_LAYER_ID,
+    ADMIN_TEXT,
+    ADMIN_HALO,
     mapStyle,
     type MapStyleId
 } from '../src/components/Map/mapStyles.ts';
@@ -67,12 +70,14 @@ test('political basemap has pure white land, blue water, and no country fill or 
     }
 });
 
-test('admin-label displays geoBoundaries shapeName with halo matching other labels', () => {
+test('admin-label displays one red geoBoundaries shapeName per region on a white halo', () => {
     const adminLabel = mapStyle.layers.find(layer => layer.id === ADMIN_LABEL_LAYER_ID);
     assert.ok(adminLabel && adminLabel.type === 'symbol');
     assert.equal(adminLabel.source, 'admin');
     assert.deepEqual(adminLabel.layout?.['text-field'], ['get', 'shapeName']);
-    assert.equal(adminLabel.paint?.['text-halo-color'], INK.political.halo);
+    assert.deepEqual(adminLabel.filter, ['==', ['geometry-type'], 'Point']);
+    assert.equal(adminLabel.paint?.['text-color'], ADMIN_TEXT);
+    assert.equal(adminLabel.paint?.['text-halo-color'], ADMIN_HALO);
     assert.ok(Number(adminLabel.paint?.['text-halo-width']) > 0);
 });
 
@@ -146,12 +151,25 @@ test('topographic, feature, satellite, 3D building, and label layers are ordered
     assert.ok(indexOf('label-country') < indexOf(ADMIN_LABEL_LAYER_ID), 'admin region names must stay legible above background labels');
 });
 
-test('3D building extrusion layer uses OpenFreeMap render_height and render_min_height from z14', () => {
+test('3D building extrusion layer uses OpenFreeMap render_height and render_min_height from z13', () => {
     const b3d = mapStyle.layers.find(layer => layer.id === BUILDING_3D_LAYER_ID);
     assert.ok(b3d && b3d.type === 'fill-extrusion');
     assert.equal(b3d.source, 'omt');
     assert.equal(b3d['source-layer'], 'building');
-    assert.equal(b3d.minzoom, 14);
+    assert.equal(b3d.minzoom, 13);
+    // the height grows from 0 at the layer's first zoom, so buildings rise instead of popping in
+    const height = b3d.paint?.['fill-extrusion-height'] as unknown[];
+    assert.deepEqual(height.slice(0, 4), ['interpolate', ['linear'], ['zoom'], 13]);
+    assert.equal(height[4], 0);
     assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-height']).includes('render_height'));
     assert.ok(JSON.stringify(b3d.paint?.['fill-extrusion-base']).includes('render_min_height'));
+});
+
+test('relief shading for the 3D political map is a hidden grey hillshade under the water', () => {
+    const ids = mapStyle.layers.map(layer => layer.id);
+    const shade = mapStyle.layers.find(layer => layer.id === RELIEF_SHADE_LAYER_ID);
+    assert.ok(shade && shade.type === 'hillshade');
+    assert.equal(shade.source, 'dem');
+    assert.equal(shade.layout?.visibility, 'none');
+    assert.ok(ids.indexOf(RELIEF_SHADE_LAYER_ID) < ids.indexOf('water'));
 });

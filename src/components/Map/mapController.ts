@@ -1,11 +1,11 @@
-import { Map as MapLibre, Marker, Popup, setWorkerUrl, type GeoJSONSource, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
+import { Map as MapLibre, Marker, Popup, setWorkerUrl, type GeoJSONSource, type Source, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Feature, FeatureCollection } from 'geojson';
 import {
     mapStyle, textField, INK, FEATURE_LAYER_IDS,
     TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
-    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_STYLE,
+    TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_STYLE, RELIEF_SHADE_LAYER_ID,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
     type MapLanguage, type MapStyleId
 } from './mapStyles';
@@ -203,11 +203,15 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         'atmosphere-blend': globe ? ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 1, 7, 0] : 0
     });
 
+    // the political map is white: in 3D it needs shading for its relief; satellite and topographic have their own
+    const syncReliefShade = () => setVisible(RELIEF_SHADE_LAYER_ID, terrain3dActive && basemap === 'political');
+
     const syncTerrain3D = () => {
         const on = terrain3dRequested;
-        if (on === terrain3dActive) return;
+        if (on === terrain3dActive) return syncReliefShade();
         terrain3dActive = on;
         applySky();
+        syncReliefShade();
         const epoch = ++terrainEpoch;
         if (on) {
             map.setMaxPitch(TERRAIN_MAX_PITCH);
@@ -428,6 +432,14 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     let userDot: Marker | null = null;
 
     map.once('load', () => {
+        // tilted views: MapLibre's default (9.3 zoom levels on screen, 3x tiles) drops to zoom 7 data near the horizon,
+        // so villages and roads appear only close by; 6 and 6 keep zoom 9+ data out there (measured at pitch 70 over
+        // Rila: +30% map bytes; at pitch 60 over Sofia: the same bytes). Only the vector map: the DEM is the big cost
+        map.setSourceTileLodParams(6, 6, 'omt');
+        // switch to the next, more detailed tiles half a zoom level sooner (rounded, not floored): asked for, and
+        // measured at 1.4-2x the map bytes in the upper half of each zoom level
+        const omt: Source | undefined = map.getSource('omt');
+        if (omt) omt.roundZoom = true;
         callbacks.onLoad();
         publish();
         map.easeTo({ zoom: 3.5, duration: 2400, easing: t => 1 - (1 - t) ** 4 });
@@ -475,7 +487,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
                 map.setPaintProperty('topo-hillshade', 'hillshade-exaggeration', topographic ? TOPO_HILLSHADE_EXAGGERATION : 0);
             }
             map.setPaintProperty('background', 'background-color', ink.background);
-            for (const layer of [...LABEL_LAYER_IDS, ADMIN_LABEL_LAYER_ID, 'graticule-label']) {
+            for (const layer of [...LABEL_LAYER_IDS, 'graticule-label']) {
                 map.setPaintProperty(layer, 'text-color', WATER_LABEL_IDS.includes(layer) ? ink.water : layer === 'graticule-label' ? ink.grid : ink.text);
                 map.setPaintProperty(layer, 'text-halo-color', ink.halo);
             }
@@ -521,12 +533,10 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             setVisible('graticule-label', on);
         },
 
-        /** first-level regions of one country (ISO 3166-1 alpha-3), from geoBoundaries */
+        /** first-level regions of one country (ISO 3166-1 alpha-3), from geoBoundaries via scripts/buildAdmin1.mjs */
         setAdminCountry(code: string | null) {
             const valid = code && ISO_ALPHA3.test(code) ? code : null;
-            map.getSource<GeoJSONSource>('admin')?.setData(valid
-                ? `https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/${valid}/ADM1/geoBoundaries-${valid}-ADM1_simplified.geojson`
-                : EMPTY);
+            map.getSource<GeoJSONSource>('admin')?.setData(valid ? `/data/admin1/${valid}.json` : EMPTY);
         },
 
         setLanguage(next: MapLanguage) {

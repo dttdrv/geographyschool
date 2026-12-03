@@ -21,6 +21,8 @@ interface SearchDropdownProps {
 }
 
 const TYPES: Record<SearchResult['type'], { icon: StaticIconName; color: string }> = {
+    continent: { icon: 'continent', color: '#0f766e' },
+    ocean: { icon: 'ocean', color: '#1d4ed8' },
     country: { icon: 'flag', color: '#059669' },
     capital: { icon: 'capital', color: '#7c3aed' },
     city: { icon: 'city', color: '#2563eb' },

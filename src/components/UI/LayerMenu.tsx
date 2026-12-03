@@ -222,7 +222,10 @@ const LayerMenu = ({
     const t = translations.overlays;
     const countries = useMemo(() => {
         const names = new Intl.DisplayNames(language, { type: 'region' });
-        return COUNTRIES.map(({ code, iso2 }) => ({ code, name: names.of(iso2) ?? iso2 }));
+        // by name in the current language, with Bulgaria, the school's own country, first
+        const collator = new Intl.Collator(language);
+        return COUNTRIES.map(({ code, iso2 }) => ({ code, name: names.of(iso2) ?? iso2 }))
+            .sort((a, b) => Number(b.code === 'BGR') - Number(a.code === 'BGR') || collator.compare(a.name, b.name));
     }, [language]);
     const choose = (code: string | null) => {
         onSelectAdminCountry(code);

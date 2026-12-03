@@ -8,7 +8,7 @@ export interface GeoLocation {
     nameBg?: string;
     nameIt?: string;
     alternateNames?: string[];
-    type: 'country' | 'capital' | 'city' | 'town' | 'village' | 'landmark' | 'street' | 'district';
+    type: 'continent' | 'ocean' | 'country' | 'capital' | 'city' | 'town' | 'village' | 'landmark' | 'street' | 'district';
     /** where in the country it is (a street's quarter and city), for places found online */
     context?: string;
     countryCode?: string;

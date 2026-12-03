@@ -36,14 +36,17 @@ export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> 
     ]
 };
 
-// keyless sources: OpenFreeMap (vector tiles + glyphs), EOX and Esri imagery, Mapterhorn DEM, and open topographic services
+// keyless sources: OpenFreeMap (vector tiles), EOX and Esri imagery, Mapterhorn DEM, and open topographic services
 const TILES = 'https://tiles.openfreemap.org/planet';
-const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+// label glyphs are served by this site (public/fonts/glyphs, OpenFreeMap's Noto Sans)
+const GLYPHS = '/fonts/glyphs/{fontstack}/{range}.pbf';
 // a cloud-free 2024 Sentinel-2 mosaic: even colour from space down to towns (10 m pixels, so it ends at zoom 13);
 // CC BY-NC-SA 4.0, which allows a non-commercial educational site with the credit above
 const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
 // aerial photos for streets and buildings
-const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// blankTile=false: where Esri has no photo at a zoom it answers 404 instead of a grey "Map data not yet available"
+// tile, so the map keeps drawing the coarser photo above it
+const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 // keyless Terrarium DEM tiles (global coverage up to z12)
 export const DEM_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 export const DEM_MAXZOOM = 12;
@@ -136,6 +139,7 @@ export const TERRAIN_SOURCE_ID = 'terrain';
 export const TERRAIN_EXAGGERATION = 1.5;
 
 export const BUILDING_3D_LAYER_ID = 'building-3d';
+export const RELIEF_SHADE_LAYER_ID = 'relief-shade';
 export const BUILDING_3D_STYLE: Record<MapStyleId, { color: string; opacity: number }> = {
     political: { color: '#e5e8ee', opacity: 0.92 },
     satellite: { color: '#e4e7ec', opacity: 0.82 },
@@ -234,20 +238,20 @@ const building3dLayer: LayerSpecification = {
     type: 'fill-extrusion',
     source: 'omt',
     'source-layer': 'building',
-    minzoom: 14,
+    minzoom: 13,
     filter: ['!', ['has', 'hide_3d']],
     layout: { visibility: 'none' },
     paint: {
         'fill-extrusion-color': BUILDING_3D_STYLE.political.color,
         'fill-extrusion-height': [
             'interpolate', ['linear'], ['zoom'],
-            14, 0,
-            14.5, ['coalesce', ['get', 'render_height'], 6]
+            13, 0,
+            13.6, ['coalesce', ['get', 'render_height'], 6]
         ],
         'fill-extrusion-base': [
             'interpolate', ['linear'], ['zoom'],
-            14, 0,
-            14.5, ['coalesce', ['get', 'render_min_height'], 0]
+            13, 0,
+            13.6, ['coalesce', ['get', 'render_min_height'], 0]
         ],
         'fill-extrusion-opacity': BUILDING_3D_STYLE.political.opacity,
         'fill-extrusion-vertical-gradient': true
@@ -339,10 +343,15 @@ const labelLayers: LayerSpecification[] = [
 
 /** region names for the selected geoBoundaries ADM1 country; hidden when labels are hidden */
 export const ADMIN_LABEL_LAYER_ID = 'admin-label';
+const ADMIN_RED = '#e11d48';
+export const ADMIN_TEXT = '#be123c';
+export const ADMIN_HALO = 'rgba(255,255,255,0.94)';
 const adminLabelLayer: LayerSpecification = {
     id: ADMIN_LABEL_LAYER_ID,
     type: 'symbol',
     source: 'admin',
+    // one name per region, at the point scripts/buildAdmin1.mjs puts inside it (not one per island)
+    filter: ['==', ['geometry-type'], 'Point'],
     layout: {
         'text-field': ['get', 'shapeName'],
         'text-font': ['Noto Sans Bold'],
@@ -351,9 +360,10 @@ const adminLabelLayer: LayerSpecification = {
         'text-letter-spacing': 0.04,
         'text-padding': 4
     },
+    // red like the region outlines, on a white halo on every basemap, so region names stand apart from place names
     paint: {
-        'text-color': INK.political.text,
-        'text-halo-color': INK.political.halo,
+        'text-color': ADMIN_TEXT,
+        'text-halo-color': ADMIN_HALO,
         'text-halo-width': 1.8
     }
 };
@@ -376,6 +386,9 @@ export const SETTLEMENT_LABEL_IDS = ['label-capital', 'label-city', 'label-city-
 export const mapStyle: StyleSpecification = {
     version: 8,
     glyphs: GLYPHS,
+    // light from the side and a little lower than the default, so the walls of extruded buildings
+    // differ from their roofs on the white map
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.6, position: [1.5, 200, 45] },
     // starts as flat Mercator: the globe (see setGlobe) measured about 3x the GPU work per frame while panning
     sources: {
         omt: { type: 'vector', url: TILES },
@@ -397,15 +410,29 @@ export const mapStyle: StyleSpecification = {
     },
     layers: [
         { id: 'background', type: 'background', paint: { 'background-color': LAND } },
+        // shading of the relief on the white political map while it is in 3D, so the mountains read;
+        // under the water, which covers it, and neutral grey so it adds shape and no colour
+        {
+            id: RELIEF_SHADE_LAYER_ID, type: 'hillshade', source: 'dem',
+            layout: { visibility: 'none' },
+            paint: {
+                'hillshade-method': 'multidirectional',
+                'hillshade-shadow-color': 'rgba(44, 52, 72, 0.5)',
+                'hillshade-highlight-color': 'rgba(255, 255, 255, 0.6)',
+                'hillshade-exaggeration': 0.55
+            }
+        },
         ...topographicOverviewLayers,
         ...featureLayers,
         ...topographicRasterLayers,
         // each drawn only over the zooms where it shows
-        { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', maxzoom: DETAIL_FULL, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
+        // the overview stays under the aerial photos at every zoom (enlarged from its zoom 13): it shows while they load,
+        // and wherever Esri has no photo at that zoom
+        { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
         { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
         building3dLayer,
-        { id: 'admin-fill', type: 'fill', source: 'admin', paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.06 } },
-        { id: 'admin-line', type: 'line', source: 'admin', paint: { 'line-color': '#e11d48', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
+        { id: 'admin-fill', type: 'fill', source: 'admin', paint: { 'fill-color': ADMIN_RED, 'fill-opacity': 0.06 } },
+        { id: 'admin-line', type: 'line', source: 'admin', paint: { 'line-color': ADMIN_RED, 'line-width': 1.6, 'line-dasharray': [2, 2] } },
         boundary('border-state', is('admin_level', 4), {
             minzoom: 4,
             paint: { 'line-color': INK.political.border, 'line-width': zoomed(4, 0.6, 8, 1.2, 12, 1.8), 'line-opacity': 0.55, 'line-dasharray': [4, 2] }

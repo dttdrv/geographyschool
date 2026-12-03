@@ -132,6 +132,8 @@ function searchOnline() {
 }
 
 const TYPE_SCORES: Record<GeoLocation['type'], number> = {
+    continent: 1100,
+    ocean: 1050,
     country: 1000,
     capital: 800,
     city: 500,
