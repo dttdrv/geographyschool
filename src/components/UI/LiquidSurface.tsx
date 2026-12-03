@@ -14,6 +14,9 @@ interface LiquidSurfaceProps {
     maxRadius?: number;
     /** a corner radius that changes as the box morphs; wins over maxRadius */
     radius?: MotionValue<number>;
+    /** the box's width and height when they are animated values: the glass follows them in the same frame, where a
+     *  ResizeObserver would trail a frame behind (and a box growing upward would leave its glass floating above it) */
+    size?: [MotionValue<number>, MotionValue<number>];
     /** the buttons whose press swells the glass under them */
     pressable: string;
 }
@@ -22,8 +25,9 @@ interface LiquidSurfaceProps {
  * The glass of a capsule, drawn as an outline so a press can swell the part under the finger:
  * a clipped glass layer, an SVG shadow below it and a lit rim above, all from one path.
  */
-const LiquidSurface = ({ target, maxRadius = Infinity, radius, pressable }: LiquidSurfaceProps) => {
-    const width = useMotionValue(0), height = useMotionValue(0);
+const LiquidSurface = ({ target, maxRadius = Infinity, radius, size, pressable }: LiquidSurfaceProps) => {
+    const measuredWidth = useMotionValue(0), measuredHeight = useMotionValue(0);
+    const [width, height] = size ?? [measuredWidth, measuredHeight];
     const px = useMotionValue(0), py = useMotionValue(0), reach = useMotionValue(0), grow = useMotionValue(0);
     const fixedRadius = useMotionValue(maxRadius);
     const corner = radius ?? fixedRadius;
@@ -36,10 +40,10 @@ const LiquidSurface = ({ target, maxRadius = Infinity, radius, pressable }: Liqu
         const box = target.current;
         if (!box) return;
         const observer = new ResizeObserver(() => {
-            width.set(box.offsetWidth);
-            height.set(box.offsetHeight);
+            measuredWidth.set(box.offsetWidth);
+            measuredHeight.set(box.offsetHeight);
         });
-        observer.observe(box);
+        if (!size) observer.observe(box);
 
         let release: (() => void) | null = null;
         const onDown = (event: PointerEvent) => {
@@ -65,7 +69,7 @@ const LiquidSurface = ({ target, maxRadius = Infinity, radius, pressable }: Liqu
             box.removeEventListener('pointerdown', onDown);
             release?.();
         };
-    }, [target, pressable, width, height, px, py, reach, grow]);
+    }, [target, pressable, size, measuredWidth, measuredHeight, px, py, reach, grow]);
 
     return <LiquidGlass outline={outline} width={wide} height={tall} />;
 };
@@ -80,15 +84,15 @@ export const LiquidGlass = ({ outline, width, height }: { outline: MotionValue<s
                 <motion.path d={outline} />
             </motion.svg>
             <motion.div className="liquid-glass" style={{ width, height, clipPath: clip }} />
-            {/* the lit rim: the filled outline minus itself shrunk by a pixel */}
+            {/* the lit rim: a 2px stroke on the outline, clipped to its inside, so a 1px line just within the edge
+                (a stroke is redrawn cheaply every frame of a morph; the erode filter it replaces was re-rasterised) */}
             <motion.svg className="liquid-edge" style={{ width, height }}>
                 <defs>
-                    <filter id={rim} x="-5%" y="-5%" width="110%" height="110%">
-                        <feMorphology in="SourceAlpha" operator="erode" radius="1" result="inside" />
-                        <feComposite in="SourceGraphic" in2="inside" operator="out" />
-                    </filter>
+                    <clipPath id={rim}>
+                        <motion.path d={outline} />
+                    </clipPath>
                 </defs>
-                <motion.path d={outline} filter={`url(#${rim})`} />
+                <motion.path d={outline} clipPath={`url(#${rim})`} />
             </motion.svg>
         </div>
     );

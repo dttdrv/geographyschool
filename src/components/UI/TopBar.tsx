@@ -14,23 +14,20 @@ const LANGUAGES: SupportedLanguage[] = ['en', 'bg', 'it'];
 const WIDTH = 360;
 const GAP = 12;
 const SEARCH_CLOSED = 248;
-const PHONE_SEARCH_CLOSED = 160;
 /** how much a pressed shape swells on every side */
 const PRESS_GROW = 3;
 
 interface Layout { a0: number; a1: number; b0: number; b1: number }
 
 /** where the search pill (a) and the language pill (b) sit in each state */
-function layout(width: number, phone: boolean, searchOpen: boolean, langOpen: boolean): Layout {
-    if (phone) {
-        const half = (searchOpen ? width : PHONE_SEARCH_CLOSED) / 2;
-        return { a0: width / 2 - half, a1: width / 2 + half, b0: width, b1: width };
-    }
+function layout(width: number, searchOpen: boolean, langOpen: boolean): Layout {
     // open, the other pill slides into this one's end and is part of it
     if (searchOpen) return { a0: 0, a1: width, b0: width - ROW, b1: width };
     if (langOpen) return { a0: 0, a1: ROW, b0: 0, b1: width };
-    const left = (width - SEARCH_CLOSED - GAP - ROW) / 2;
-    return { a0: left, a1: left + SEARCH_CLOSED, b0: left + SEARCH_CLOSED + GAP, b1: left + SEARCH_CLOSED + GAP + ROW };
+    // closed, the search takes what the language pill leaves (a phone has less than SEARCH_CLOSED)
+    const closed = Math.min(SEARCH_CLOSED, width - GAP - ROW);
+    const left = (width - closed - GAP - ROW) / 2;
+    return { a0: left, a1: left + closed, b0: left + closed + GAP, b1: left + closed + GAP + ROW };
 }
 
 const useSpringTo = (value: MotionValue<number>, target: number) => {
@@ -45,7 +42,7 @@ interface TopBarProps {
     language: SupportedLanguage;
     onLangChange: (lang: SupportedLanguage) => void;
     onSelect: (result: SearchResult) => void;
-    /** the bar's full width on a phone, where there is no language pill */
+    /** the bar's full width on a phone, narrower than on a computer */
     phoneWidth: number | null;
     /** changes when another panel opens: search and language close */
     closeSignal: number;
@@ -62,10 +59,9 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
     const [searchOpen, setSearchOpen] = useState(false);
     const [langOpen, setLangOpen] = useState(false);
     const [bodyHeight, setBodyHeight] = useState(0);
-    const phone = phoneWidth !== null;
     const width = phoneWidth ?? WIDTH;
 
-    const target = layout(width, phone, searchOpen, langOpen && !phone);
+    const target = layout(width, searchOpen, langOpen);
     const a0 = useMotionValue(target.a0), a1 = useMotionValue(target.a1);
     const b0 = useMotionValue(target.b0), b1 = useMotionValue(target.b1);
     const height = useMotionValue(ROW);
@@ -77,7 +73,7 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
     useSpringTo(height, ROW + (searchOpen ? bodyHeight : 0));
 
     const outline = useTransform([a0, a1, b0, b1, height, growA, growB], ([x0, x1, y0, y1, h, ga, gb]: number[]) =>
-        liquidPath({ x0, x1, top: 0, height: h, grow: ga }, phone ? null : { x0: y0, x1: y1, top: 0, height: ROW, grow: gb }));
+        liquidPath({ x0, x1, top: 0, height: h, grow: ga }, { x0: y0, x1: y1, top: 0, height: ROW, grow: gb }));
     const clip = useTransform(outline, d => `path('${d}')`);
     const searchWidth = useTransform([a0, a1], ([x0, x1]: number[]) => x1 - x0);
     const langWidth = useTransform([b0, b1], ([x0, x1]: number[]) => x1 - x0);
@@ -118,8 +114,8 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
 
             <motion.div
                 className="top-bar-search"
-                style={{ x: a0, width: searchWidth, height, pointerEvents: langOpen && !phone ? 'none' : 'auto' }}
-                animate={{ opacity: langOpen && !phone ? 0 : 1 }}
+                style={{ x: a0, width: searchWidth, height, pointerEvents: langOpen ? 'none' : 'auto' }}
+                animate={{ opacity: langOpen ? 0 : 1 }}
                 transition={{ duration: 0.18 }}
                 onPointerDown={searchOpen ? undefined : pressOn(growA)}
                 onPointerUp={pressOff(growA)}
@@ -135,44 +131,42 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
                 />
             </motion.div>
 
-            {!phone && (
-                <motion.div
-                    className="top-bar-lang"
-                    // hidden inside the open search it must not take the search's clicks
-                    style={{ x: b0, width: langWidth, pointerEvents: searchOpen ? 'none' : 'auto' }}
-                    animate={{ opacity: searchOpen ? 0 : 1 }}
-                    transition={{ duration: 0.18 }}
-                    onPointerDown={langOpen ? undefined : pressOn(growB)}
-                    onPointerUp={pressOff(growB)}
-                    onPointerLeave={pressOff(growB)}
+            <motion.div
+                className="top-bar-lang"
+                // hidden inside the open search it must not take the search's clicks
+                style={{ x: b0, width: langWidth, pointerEvents: searchOpen ? 'none' : 'auto' }}
+                animate={{ opacity: searchOpen ? 0 : 1 }}
+                transition={{ duration: 0.18 }}
+                onPointerDown={langOpen ? undefined : pressOn(growB)}
+                onPointerUp={pressOff(growB)}
+                onPointerLeave={pressOff(growB)}
+            >
+                <AnimatePresence>
+                    {langOpen && (
+                        <motion.div className="lang-options" variants={stagger.parent} initial="initial" animate="animate" exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+                            {LANGUAGES.map(lang => (
+                                <motion.button
+                                    key={lang}
+                                    variants={stagger.child}
+                                    className={`lang-option-btn ${language === lang ? 'active' : ''}`}
+                                    onClick={() => { onLangChange(lang); setLangOpen(false); }}
+                                >
+                                    {lang.toUpperCase()}
+                                </motion.button>
+                            ))}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+                <button
+                    className={`lang-toggle ${langOpen ? 'is-close' : ''}`}
+                    onClick={() => setLangOpen(open => !open)}
+                    title={translations.ui.language}
+                    aria-label={translations.ui.language}
+                    aria-expanded={langOpen}
                 >
-                    <AnimatePresence>
-                        {langOpen && (
-                            <motion.div className="lang-options" variants={stagger.parent} initial="initial" animate="animate" exit={{ opacity: 0, transition: { duration: 0.1 } }}>
-                                {LANGUAGES.map(lang => (
-                                    <motion.button
-                                        key={lang}
-                                        variants={stagger.child}
-                                        className={`lang-option-btn ${language === lang ? 'active' : ''}`}
-                                        onClick={() => { onLangChange(lang); setLangOpen(false); }}
-                                    >
-                                        {lang.toUpperCase()}
-                                    </motion.button>
-                                ))}
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                    <button
-                        className={`lang-toggle ${langOpen ? 'is-close' : ''}`}
-                        onClick={() => setLangOpen(open => !open)}
-                        title={translations.ui.language}
-                        aria-label={translations.ui.language}
-                        aria-expanded={langOpen}
-                    >
-                        <LanguagesCloseIcon open={langOpen} size={22} />
-                    </button>
-                </motion.div>
-            )}
+                    <LanguagesCloseIcon open={langOpen} size={22} />
+                </button>
+            </motion.div>
         </div>
     );
 };

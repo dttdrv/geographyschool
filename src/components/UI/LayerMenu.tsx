@@ -1,11 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
 import { Icon } from './icons';
 import './LayerMenu.css';
 import { springs, stagger } from '../../utils/animations';
 import { MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
-import { COUNTRIES } from '../../utils/countries';
+import { countryOptions } from '../../utils/countryNames';
 import type { Translation } from '../../utils/translations';
 
 interface LayerMenuProps {
@@ -220,13 +220,7 @@ const LayerMenu = ({
 }: LayerMenuProps) => {
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const t = translations.overlays;
-    const countries = useMemo(() => {
-        const names = new Intl.DisplayNames(language, { type: 'region' });
-        // by name in the current language, with Bulgaria, the school's own country, first
-        const collator = new Intl.Collator(language);
-        return COUNTRIES.map(({ code, iso2 }) => ({ code, name: names.of(iso2) ?? iso2 }))
-            .sort((a, b) => Number(b.code === 'BGR') - Number(a.code === 'BGR') || collator.compare(a.name, b.name));
-    }, [language]);
+    const countries = countryOptions(language);
     const choose = (code: string | null) => {
         onSelectAdminCountry(code);
         setDropdownOpen(false);

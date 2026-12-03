@@ -158,7 +158,9 @@
 }
 
 .liquid-edge {
-    fill: rgba(255, 255, 255, 0.8);
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.8);
+    stroke-width: 2px;
 }
 
 .zoom-btn:active,
@@ -595,9 +597,14 @@
 
 /* ---------- phones ---------- */
 @media (max-width: 768px) {
+    /* on a phone the dock sits at the bottom, over a credit line of its own; the stack keeps clear of it */
     .bottom-right-stack,
     .dock-wrapper {
-        bottom: calc(140px + env(safe-area-inset-bottom));
+        bottom: calc(32px + env(safe-area-inset-bottom));
+    }
+
+    .bottom-right-stack {
+        right: 12px;
     }
 
     .zoom-btn svg {
@@ -606,8 +613,11 @@
     }
 
     .map-attribution {
-        left: 0;
-        right: 0;
+        left: 8px;
+        right: 8px;
+        bottom: calc(3px + env(safe-area-inset-bottom));
+        font-size: 9px;
         text-align: center;
+        white-space: normal;
     }
 }

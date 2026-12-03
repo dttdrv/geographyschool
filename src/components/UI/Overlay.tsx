@@ -1,11 +1,12 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Icon, MenuCloseIcon, GlobeMapIcon, EyeToggleIcon, MaximizeMinimizeIcon } from './icons';
-import { motion, AnimatePresence, animate, useMotionValue, useTransform } from 'framer-motion';
+import { motion, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import './Overlay.css';
 import TopBar from './TopBar';
 import RightStack from './RightStack';
 import LiquidSurface from './LiquidSurface';
 import CoordinatesReadout from './CoordinatesReadout';
+import { warmCountryOptions } from '../../utils/countryNames';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
 import { ATTRIBUTION, MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
@@ -22,12 +23,6 @@ const PANEL_WIDTH = 360;
 const PANEL_RADIUS = 32;
 const DOCK_HEIGHT = 54;
 
-/** spring progress past either end (its overshoot) stays linear, so the shape overshoots with it */
-const shaped = (p: number, k: number) => (p <= 0 || p >= 1 ? p : p ** k);
-/** height arrives early: full by three quarters of the way */
-const leading = (p: number) => (p >= 1 || p <= 0 ? p : Math.min(1, p / 0.75));
-/** width arrives late */
-const lagging = (p: number) => shaped(p, 1.7);
 /** how far the corners have settled from round to the panel's radius */
 const settle = (p: number) => {
     const t = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
@@ -100,23 +95,26 @@ const Overlay = ({
     const { width: windowWidth, height: windowHeight } = useWindowSize();
     const isMobile = windowWidth < MOBILE_BREAKPOINT;
 
-    // The dock and the panel are one shape driven by one spring (0 = dock, 1 = panel). Opening, it
-    // rises before it widens; closing, it narrows before it sinks. While it moves its corners stay as
-    // round as the shape allows, so it travels as a soft blob and only settles into a panel at the end.
+    // The dock and the panel are one shape driven by one spring (0 = dock, 1 = panel). Width and height follow
+    // the spring together, so it grows evenly from the bottom edge (a lead for either made it pass through a tall
+    // narrow pill); its corners stay as round as the shape allows and settle into the panel's at the end.
     const progress = useMotionValue(0);
     const closedWidth = useMotionValue(dockWidth ?? 0);
     const openWidth = useMotionValue(0), openHeight = useMotionValue(0);
     useEffect(() => { if (dockWidth !== null) closedWidth.set(dockWidth); }, [dockWidth, closedWidth]);
+    useEffect(() => warmCountryOptions(currentLang), [currentLang]);
     useEffect(() => {
         openWidth.set(Math.min(PANEL_WIDTH, windowWidth - 32));
-        openHeight.set(Math.min(panelHeight, windowHeight - 48));
+        // the space above the dock (24px from the bottom, 32px on a phone; Overlay.css), less a margin at the top
+        openHeight.set(Math.min(panelHeight, windowHeight - (windowWidth < MOBILE_BREAKPOINT ? 32 + 16 : 48)));
     }, [windowWidth, windowHeight, panelHeight, openWidth, openHeight]);
     useEffect(() => {
-        const run = animate(progress, showLayers ? 1 : 0, { type: 'spring', duration: 0.62, bounce: 0.22 });
+        const run = animate(progress, showLayers ? 1 : 0, { type: 'spring', duration: 0.5, bounce: 0.15 });
         return () => run.stop();
     }, [showLayers, progress]);
-    const dockW = useTransform([progress, closedWidth, openWidth], ([p, from, to]: number[]) => from + (to - from) * lagging(p));
-    const dockH = useTransform([progress, openHeight], ([p, to]: number[]) => DOCK_HEIGHT + (to - DOCK_HEIGHT) * leading(p));
+    const dockW = useTransform([progress, closedWidth, openWidth], ([p, from, to]: number[]) => from + (to - from) * p);
+    const dockH = useTransform([progress, openHeight], ([p, to]: number[]) => DOCK_HEIGHT + (to - DOCK_HEIGHT) * p);
+    const dockSize = useMemo((): [MotionValue<number>, MotionValue<number>] => [dockW, dockH], [dockW, dockH]);
     const dockR = useTransform([dockW, dockH, progress], ([w, h, p]: number[]) => {
         const round = Math.min(w, h) / 2;
         return round + (Math.min(PANEL_RADIUS, round) - round) * settle(p);
@@ -251,7 +249,7 @@ const Overlay = ({
                         transition={springs.liquid}
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
-                        <LiquidSurface target={dockRef} radius={dockR} pressable=".dock-btn, .dock-center-btn" />
+                        <LiquidSurface target={dockRef} radius={dockR} size={dockSize} pressable=".dock-btn, .dock-center-btn" />
                         <motion.div className="morphing-dock" style={{ width: dockW, height: dockH, borderRadius: dockR }}>
                             {/* the two contents cross: the leaving one is taken out of the layout at once */}
                             <AnimatePresence mode="popLayout" initial={false}>
