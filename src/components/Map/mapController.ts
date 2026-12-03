@@ -6,7 +6,7 @@ import {
     mapStyle, textField, INK, FEATURE_LAYER_IDS,
     TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
     TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_LAYER, BUILDING_3D_BEFORE, BUILDING_3D_STYLE,
-    BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID,
+    BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID, IMAGERY_DETAIL,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
     type MapLanguage, type MapStyleId
 } from './mapStyles';
@@ -14,6 +14,7 @@ import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
 import { publishCoords } from '../../utils/coords';
 import { starfieldUrl } from './starfield';
 import { ensurePmtilesProtocol } from './pmtilesProtocol';
+import { createSatelliteBuildings } from './satelliteBuildings';
 import { setSearchView } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
@@ -193,17 +194,22 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     };
 
     // the Overture buildings join the style the first time 3D is turned on, so 2D never fetches their archive
+    let roofs: ReturnType<typeof createSatelliteBuildings> | null = null;
     const ensureBuildings = () => {
         if (map.getSource(BUILDINGS_SOURCE_ID)) return;
         ensurePmtilesProtocol();
         map.addSource(BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE);
         map.addLayer(BUILDING_3D_LAYER, BUILDING_3D_BEFORE);
+        // on satellite each building takes the colour of the photo under it
+        roofs = createSatelliteBuildings(map, { source: BUILDINGS_SOURCE_ID, layerIds: [BUILDING_3D_LAYER_ID], imageryTileUrl: IMAGERY_DETAIL, minZoom: 14 });
     };
 
     const syncBuilding3DStyle = () => {
         if (!map.getLayer(BUILDING_3D_LAYER_ID)) return;
         const style = BUILDING_3D_STYLE[basemap];
-        map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-color', style.color);
+        const photo = basemap === 'satellite';
+        roofs?.setEnabled(photo && terrain3dActive);
+        map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-color', photo ? ['coalesce', ['feature-state', 'satColor'], style.color] : style.color);
         map.setPaintProperty(BUILDING_3D_LAYER_ID, 'fill-extrusion-opacity', style.opacity);
     };
 
@@ -241,7 +247,8 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             map.touchZoomRotate.disableRotation();
             map.keyboard.disableRotation();
             map.setTerrain(null);
-            setVisible(BUILDING_3D_LAYER_ID, false);
+            roofs?.setEnabled(false);
+            if (map.getLayer(BUILDING_3D_LAYER_ID)) setVisible(BUILDING_3D_LAYER_ID, false);
             if (map.getPitch() > 0 || map.getBearing() !== 0) {
                 map.easeTo({ pitch: 0, bearing: 0, duration: TERRAIN_EASE_MS, easing: t => 1 - (1 - t) ** 3 });
                 map.once('moveend', () => {
@@ -627,6 +634,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         }),
 
         destroy() {
+            roofs?.destroy();
             cancelAnimationFrame(frame);
             rulerMarker.remove();
             timers.forEach(id => window.clearTimeout(id));

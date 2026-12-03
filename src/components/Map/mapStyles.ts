@@ -32,6 +32,8 @@ export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> 
         { text: ' · ' },
         { text: 'BGMountains', href: 'https://kade.si' },
         { text: ' (CC BY-SA 4.0) · ' },
+        { text: '© Kartverket', href: 'https://www.kartverket.no' },
+        { text: ' (CC BY 4.0) · ' },
         { text: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' },
         { text: ' · © OpenStreetMap · 3D buildings ' },
         { text: 'Overture Maps', href: 'https://overturemaps.org' }
@@ -48,7 +50,7 @@ const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_
 // aerial photos for streets and buildings
 // blankTile=false: where Esri has no photo at a zoom it answers 404 instead of a grey "Map data not yet available"
 // tile, so the map keeps drawing the coarser photo above it
-const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
+export const IMAGERY_DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 // keyless Terrarium DEM tiles (global coverage up to z12)
 export const DEM_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 export const DEM_MAXZOOM = 12;
@@ -63,6 +65,9 @@ const OTM_TILES = [
 const SWISSTOPO_TILES = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg';
 const IGN_PLAN_TILES = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
 const BASEMAP_AT_TILES = 'https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png';
+// Kartverket's topographic map (CC BY 4.0): transparent outside Norway (measured over Stockholm), so its box may
+// cover Sweden and Finland without hiding OpenTopoMap there
+const KARTVERKET_TILES = 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png';
 const USGS_TOPO_TILES = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
 const BGMOUNTAINS_TILES = 'https://bgmtile.kade.si/{z}/{x}/{y}.png';
 
@@ -202,7 +207,8 @@ const topographicRasterLayers: LayerSpecification[] = [
     topoRasterLayer('topo-bg', NATIONAL_TOPO_FROM),
     topoRasterLayer('topo-ign', NATIONAL_TOPO_FROM),
     topoRasterLayer('topo-swisstopo', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-basemap-at', NATIONAL_TOPO_FROM)
+    topoRasterLayer('topo-basemap-at', NATIONAL_TOPO_FROM),
+    topoRasterLayer('topo-kartverket', NATIONAL_TOPO_FROM)
 ];
 
 /** vector features shared by the political map and the low-zoom topographic overview; covered by satellite and detailed topo rasters */
@@ -280,7 +286,8 @@ export const TOPO_RASTER_LAYERS: [string, number | ExpressionSpecification][] = 
     ['topo-bg', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
     ['topo-ign', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
     ['topo-swisstopo', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-basemap-at', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)]
+    ['topo-basemap-at', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
+    ['topo-kartverket', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)]
 ];
 export const TOPO_RASTER_LAYER_IDS = TOPO_RASTER_LAYERS.map(([id]) => id);
 export const TOPO_LAYER_IDS = [...TOPO_OVERVIEW_LAYER_IDS, ...TOPO_RASTER_LAYER_IDS];
@@ -418,6 +425,7 @@ export const mapStyle: StyleSpecification = {
         'topo-ign': { type: 'raster', tiles: [IGN_PLAN_TILES], tileSize: 256, maxzoom: 18, bounds: [-5.15, 41.33, 9.56, 51.09] },
         'topo-swisstopo': { type: 'raster', tiles: [SWISSTOPO_TILES], tileSize: 256, maxzoom: 18, bounds: [5.96, 45.82, 10.49, 47.81] },
         'topo-basemap-at': { type: 'raster', tiles: [BASEMAP_AT_TILES], tileSize: 256, maxzoom: 18, bounds: [9.53, 46.37, 17.16, 49.02] },
+        'topo-kartverket': { type: 'raster', tiles: [KARTVERKET_TILES], tileSize: 256, maxzoom: 18, bounds: [4.5, 57.9, 31.2, 71.2] },
         graticule: { type: 'geojson', data: graticule() },
         admin: { type: 'geojson', data: EMPTY },
         ruler: { type: 'geojson', data: EMPTY }

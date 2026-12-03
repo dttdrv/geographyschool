@@ -105,7 +105,7 @@ test('DEM and topographic raster sources start hidden and national sheets are st
     assert.equal(otm.type, 'raster');
     assert.equal(otm.maxzoom, 17);
 
-    const nationalSources = ['topo-usgs', 'topo-bg', 'topo-ign', 'topo-swisstopo', 'topo-basemap-at'] as const;
+    const nationalSources = ['topo-usgs', 'topo-bg', 'topo-ign', 'topo-swisstopo', 'topo-basemap-at', 'topo-kartverket'] as const;
     for (const id of nationalSources) {
         const src = mapStyle.sources[id];
         assert.equal(src.type, 'raster', `${id} must be raster`);
