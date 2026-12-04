@@ -138,6 +138,18 @@
     pointer-events: none;
 }
 
+/* Opacity below 1 on a parent makes it the glass's backdrop root: the glass then blurs only what is inside that
+   parent, which is nothing, so it showed unblurred until a fade ended. A part that holds glass therefore fades through
+   --fade, and each piece in it (glass, shadow, rim, content) applies that to itself; no piece holds another. */
+.fades .liquid-surface > *,
+.fades .top-bar > :not(.top-bar-search, .top-bar-lang),
+.fades .top-bar-search > *,
+.fades .top-bar-lang > *,
+.fades .morphing-dock,
+.fades .control-group > * {
+    opacity: var(--fade, 1);
+}
+
 .liquid-surface > * {
     position: absolute;
     top: 0;

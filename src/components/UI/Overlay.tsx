@@ -23,10 +23,11 @@ const PANEL_WIDTH = 360;
 const PANEL_RADIUS = 44;
 const DOCK_HEIGHT = 54;
 
-/** the glass pieces rise out of the map once it has loaded, one after another, each from its own edge */
-const emerge = (delay: number, origin: string) => ({
-    initial: { opacity: 0, scale: 0.72 },
-    animate: { opacity: 1, scale: 1 },
+/** the glass pieces rise out of the map once it has loaded, one after another, each from its own edge; a part that
+ *  holds glass fades through --fade (see .fades in Overlay.css), anything else through its opacity */
+const emerge = (delay: number, origin: string, glass = true) => ({
+    initial: { [glass ? '--fade' : 'opacity']: 0, scale: 0.72 },
+    animate: { [glass ? '--fade' : 'opacity']: 1, scale: 1 },
     transition: { type: 'spring' as const, duration: 0.7, bounce: 0.28, delay },
     style: { transformOrigin: origin }
 });
@@ -158,9 +159,9 @@ const Overlay = ({
             <AnimatePresence>
                 {ready && uiVisible && (
                     <motion.div
-                        className="top-center-group"
+                        className="top-center-group fades"
                         {...emerge(0.05, '50% 0')}
-                        exit={{ y: -80, opacity: 0, transition: springs.snappy }}
+                        exit={{ y: -80, '--fade': 0, transition: springs.snappy }}
                     >
                         <TopBar
                             translations={translations}
@@ -180,7 +181,7 @@ const Overlay = ({
                 {ready && uiVisible && !isMobile && (
                     <motion.div
                         className="bottom-left-stack"
-                        {...emerge(0.3, '0 100%')}
+                        {...emerge(0.3, '0 100%', false)}
                         exit={{ x: -80, opacity: 0, transition: springs.snappy }}
                     >
                         <CoordinatesReadout onDark={onDark} />
@@ -241,10 +242,10 @@ const Overlay = ({
             <AnimatePresence>
                 {ready && uiVisible && (
                     <motion.div
-                        className="dock-wrapper"
+                        className="dock-wrapper fades"
                         ref={dockRef}
                         {...emerge(0.12, '50% 100%')}
-                        exit={{ y: 80, opacity: 0, transition: springs.liquid }}
+                        exit={{ y: 80, '--fade': 0, transition: springs.liquid }}
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
                         <LiquidSurface target={dockRef} radius={dockR} size={dockSize} pressable=".dock-btn, .dock-center-btn" />

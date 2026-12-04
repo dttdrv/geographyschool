@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0f2"/><stop offset="1" stop-color="#2f6f9f"/></linearGradient>
+<linearGradient id="pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7a"/><stop offset="1" stop-color="#d91a3c"/></linearGradient>
+<clipPath id="globe"><circle cx="27" cy="37" r="25"/></clipPath>
+</defs>
+<circle cx="27" cy="37" r="25" fill="url(#sea)"/>
+<g clip-path="url(#globe)" fill="none" stroke="#fff" stroke-opacity="0.6" stroke-width="2.2">
+<ellipse cx="27" cy="37" rx="11" ry="25"/>
+<path d="M0 37H54M0 24.5H54M0 49.5H54"/>
+</g>
+<path transform="translate(31 0) scale(0.95)" d="M16 40.5C14.6 36.4 12.2 33.4 9.4 30.9A14 14 0 1 1 22.6 30.9C19.8 33.4 17.4 36.4 16 40.5Z" fill="url(#pin)" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="46.2" cy="17.6" r="5" fill="#fff"/>
+</svg>

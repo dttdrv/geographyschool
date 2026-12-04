@@ -136,10 +136,10 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
     return (
         <motion.div
             ref={box}
-            className="bottom-right-stack"
+            className="bottom-right-stack fades"
             style={{ height, transformOrigin: '100% 100%' }}
-            initial={{ opacity: 0, scale: 0.72 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ '--fade': 0, scale: 0.72 }}
+            animate={{ '--fade': 1, scale: 1 }}
             transition={{ type: 'spring', duration: 0.7, bounce: 0.28, delay: 0.2 }}
         >
             <LiquidGlass outline={outline} width={`${ROW + 2 * PAD}px`} height={`${height + 2 * PAD}px`} />
