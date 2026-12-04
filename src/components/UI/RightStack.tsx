@@ -30,6 +30,8 @@ interface RightStackProps {
     translations: Translation;
     visible: boolean;
     phone: boolean;
+    /** under the open layer panel (a phone's panel is as wide as the screen): fades away and takes no taps */
+    covered: boolean;
     onZoomIn: () => void;
     onZoomOut: () => void;
     onLocateMe: () => Promise<void>;
@@ -43,7 +45,7 @@ interface RightStackProps {
  * UI hides, run down into the "hide UI" button and merge with it through liquid necks, and bud out of
  * it again when it comes back. A pressed button swells its part of the glass.
  */
-const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocateMe, globeButton, fullscreenButton, hideButton }: RightStackProps) => {
+const RightStack = ({ translations, visible, phone, covered, onZoomIn, onZoomOut, onLocateMe, globeButton, fullscreenButton, hideButton }: RightStackProps) => {
     const [locating, setLocating] = useState(false);
     const t = translations.controls;
     const spans = layout(visible, phone);
@@ -145,12 +147,12 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
             className="bottom-right-stack fades"
             style={{ height }}
             initial={{ '--fade': 0 }}
-            animate={{ '--fade': 1 }}
-            transition={{ type: 'spring', duration: 0.7, bounce: 0.28, delay: 0.2 }}
+            animate={{ '--fade': covered ? 0 : 1 }}
+            transition={{ type: 'spring', duration: covered ? 0.35 : 0.7, bounce: covered ? 0 : 0.28, delay: covered ? 0 : 0.2 }}
         >
             <LiquidGlass outline={outline} inner={inner} width={`${ROW + 2 * PAD}px`} height={`${height + 2 * PAD}px`} />
             {groups.map((buttons, i) => (
-                <StackGroup key={i} index={i} top={edges[i][0]} bottom={edges[i][1]} shown={i === 2 || visible}>
+                <StackGroup key={i} index={i} top={edges[i][0]} bottom={edges[i][1]} shown={i === 2 || visible} touchable={!covered}>
                     {buttons}
                 </StackGroup>
             ))}
@@ -159,13 +161,13 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
 };
 
 /** one capsule's buttons, riding on its part of the outline; they fade as it runs into the next */
-const StackGroup = ({ index, top, bottom, shown, children }: { index: number; top: MotionValue<number>; bottom: MotionValue<number>; shown: boolean; children: ReactNode }) => {
+const StackGroup = ({ index, top, bottom, shown, touchable, children }: { index: number; top: MotionValue<number>; bottom: MotionValue<number>; shown: boolean; touchable: boolean; children: ReactNode }) => {
     const height = useTransform([top, bottom], ([y0, y1]: number[]) => y1 - y0);
     return (
         <motion.div
             data-capsule={index}
             className="control-group"
-            style={{ y: top, height, pointerEvents: shown ? 'auto' : 'none' }}
+            style={{ y: top, height, pointerEvents: shown && touchable ? 'auto' : 'none' }}
             initial={false}
             animate={{ opacity: shown ? 1 : 0, filter: shown ? 'blur(0px)' : 'blur(4px)' }}
             transition={{ duration: shown ? 0.25 : 0.15, delay: shown ? 0.15 : 0 }}

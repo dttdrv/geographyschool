@@ -207,6 +207,7 @@
     background: transparent;
     font: 500 15px var(--font-family);
     color: var(--ink);
+    text-overflow: ellipsis;
 }
 
 .search-input::placeholder {
@@ -612,8 +613,12 @@
     }
 }
 
-/* ---------- phones ---------- */
-@media (max-width: 768px) {
+/* ---------- phones (MOBILE_BREAKPOINT in Overlay.tsx: under 768px) ---------- */
+@media (max-width: 767.98px) {
+    .top-center-group {
+        top: calc(24px + env(safe-area-inset-top));
+    }
+
     /* on a phone the dock sits at the bottom, over a credit line of its own; the stack keeps clear of it */
     .bottom-right-stack,
     .dock-wrapper {
@@ -621,7 +626,7 @@
     }
 
     .bottom-right-stack {
-        right: 12px;
+        right: calc(12px + env(safe-area-inset-right));
     }
 
     .zoom-btn svg {
@@ -636,5 +641,17 @@
         font-size: 9px;
         text-align: center;
         white-space: normal;
+    }
+}
+
+/* the narrowest phones: a tighter dock stays clear of the buttons on the right */
+@media (max-width: 359.98px) {
+    .dock-buttons {
+        gap: 2px;
+        padding-inline: 8px;
+    }
+
+    .dock-divider {
+        margin: 0 2px;
     }
 }

@@ -100,6 +100,7 @@ const Overlay = ({
     }, []);
 
     const { width: windowWidth, height: windowHeight } = useWindowSize();
+    const dockRef = useRef<HTMLDivElement>(null);
     const isMobile = windowWidth < MOBILE_BREAKPOINT;
 
     // The dock and the panel are one shape driven by one spring (0 = dock, 1 = panel). Width and height follow
@@ -112,9 +113,13 @@ const Overlay = ({
     useEffect(() => warmCountryOptions(currentLang), [currentLang]);
     useEffect(() => {
         openWidth.set(Math.min(PANEL_WIDTH, windowWidth - 32));
-        // the space above the dock (24px from the bottom, 32px on a phone; Overlay.css), less a margin at the top
-        openHeight.set(Math.min(panelHeight, windowHeight - (windowWidth < MOBILE_BREAKPOINT ? 32 + 16 : 48)));
-    }, [windowWidth, windowHeight, panelHeight, openWidth, openHeight]);
+        // the space above the dock, less a margin at the top. The dock's distance from the bottom is measured: it
+        // includes a phone's safe area (home indicator), which CSS adds and a constant here would not
+        const wrapper = dockRef.current;
+        const phone = windowWidth < MOBILE_BREAKPOINT;
+        const below = wrapper ? windowHeight - wrapper.getBoundingClientRect().bottom : phone ? 32 : 24;
+        openHeight.set(Math.min(panelHeight, windowHeight - below - (phone ? 16 : 24)));
+    }, [windowWidth, windowHeight, panelHeight, showLayers, openWidth, openHeight]);
     useEffect(() => {
         const run = animate(progress, showLayers ? 1 : 0, { type: 'spring', duration: 0.5, bounce: 0.15 });
         return () => run.stop();
@@ -139,7 +144,6 @@ const Overlay = ({
         request.catch(error => console.error('[fullscreen]', error));
     };
 
-    const dockRef = useRef<HTMLDivElement>(null);
     useOnClickOutside(dockRef, closeLayers);
 
     // the ruler button also clears a finished measurement, whose distance is written on the map
@@ -200,6 +204,7 @@ const Overlay = ({
                 translations={translations}
                 visible={uiVisible}
                 phone={isMobile}
+                covered={isMobile && showLayers}
                 onZoomIn={onZoomIn}
                 onZoomOut={onZoomOut}
                 onLocateMe={onLocateMe}

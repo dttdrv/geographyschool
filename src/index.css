@@ -31,6 +31,8 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  /* a phone's toolbars cover the bottom of 100vh, and with them the dock and the buttons */
+  height: 100dvh;
   overflow: hidden;
 }
 
