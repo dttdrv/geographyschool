@@ -23,13 +23,13 @@ const PANEL_WIDTH = 360;
 const PANEL_RADIUS = 44;
 const DOCK_HEIGHT = 54;
 
-/** the glass pieces rise out of the map once it has loaded, one after another, each from its own edge; a part that
- *  holds glass fades through --fade (see .fades in Overlay.css), anything else through its opacity */
-const emerge = (delay: number, origin: string, glass = true) => ({
-    initial: { [glass ? '--fade' : 'opacity']: 0, scale: 0.72 },
-    animate: { [glass ? '--fade' : 'opacity']: 1, scale: 1 },
-    transition: { type: 'spring' as const, duration: 0.7, bounce: 0.28, delay },
-    style: { transformOrigin: origin }
+/** the parts appear once the map has loaded, one after another. A part that holds glass neither fades nor moves as a
+ *  whole: it drives --fade, and its glass fades in place while its contents grow in (.fades in Overlay.css) */
+const SPRING_IN = { type: 'spring' as const, duration: 0.7, bounce: 0.28 };
+const emergeGlass = (delay: number) => ({
+    initial: { '--fade': 0 },
+    animate: { '--fade': 1 },
+    transition: { ...SPRING_IN, delay }
 });
 /** the panel around its content: the content's padding and the close button's row */
 const PANEL_CHROME = 22 + 8 + 64;
@@ -162,8 +162,8 @@ const Overlay = ({
                 {ready && uiVisible && (
                     <motion.div
                         className="top-center-group fades"
-                        {...emerge(0.05, '50% 0')}
-                        exit={{ y: -80, '--fade': 0, transition: springs.snappy }}
+                        {...emergeGlass(0.05)}
+                        exit={{ '--fade': 0, transition: springs.snappy }}
                     >
                         <TopBar
                             translations={translations}
@@ -183,7 +183,10 @@ const Overlay = ({
                 {ready && uiVisible && !isMobile && (
                     <motion.div
                         className="bottom-left-stack"
-                        {...emerge(0.3, '0 100%', false)}
+                        initial={{ opacity: 0, scale: 0.72 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ ...SPRING_IN, delay: 0.3 }}
+                        style={{ transformOrigin: '0 100%' }}
                         exit={{ x: -80, opacity: 0, transition: springs.snappy }}
                     >
                         <CoordinatesReadout onDark={onDark} />
@@ -246,8 +249,8 @@ const Overlay = ({
                     <motion.div
                         className="dock-wrapper fades"
                         ref={dockRef}
-                        {...emerge(0.12, '50% 100%')}
-                        exit={{ y: 80, '--fade': 0, transition: springs.liquid }}
+                        {...emergeGlass(0.12)}
+                        exit={{ '--fade': 0, transition: springs.liquid }}
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
                         <LiquidSurface target={dockRef} radius={dockR} size={dockSize} pressable=".dock-btn, .dock-center-btn" />
