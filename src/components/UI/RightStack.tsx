@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import { motion, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
-import { LiquidGlass, PAD, PRESS_GROW } from './LiquidSurface';
+import { LiquidGlass, PAD, PRESS_GROW, RIM } from './LiquidSurface';
 import { springs } from '../../utils/animations';
 import { columnNeckPath, swellPath, ROW } from '../../utils/liquid';
 import type { Translation } from '../../utils/translations';
@@ -68,15 +68,21 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
         return () => runs.forEach(run => run.stop());
     }, [visible, s0, s1, s2, t0, b0, t1, b1, t2, b2]);
 
-    const outline = useTransform([t0, b0, t1, b1, t2, b2, ...grows, px, py, reach], (v: number[]) => {
+    // the capsules and the necks between them, moved in by `inset`
+    const shape = (inset: number) => (v: number[]) => {
         const caps: Span[] = [[v[0], v[1]], [v[2], v[3]], [v[4], v[5]]];
         let d = '';
         caps.forEach(([top, bottom], i) => {
-            if (bottom - top >= 1) d += swellPath(PAD, PAD + top, ROW, bottom - top, ROW / 2, PAD + v[9], PAD + v[10], v[6 + i], v[11]);
+            if (bottom - top - 2 * inset >= 1) {
+                d += swellPath(PAD + inset, PAD + top + inset, ROW - 2 * inset, bottom - top - 2 * inset, ROW / 2 - inset, PAD + v[9], PAD + v[10], v[6 + i], v[11]);
+            }
         });
-        for (let i = 0; i < 2; i++) d += columnNeckPath(PAD + caps[i][1] - ROW / 2, PAD + caps[i + 1][0] + ROW / 2, PAD, NECK_REACH);
+        for (let i = 0; i < 2; i++) d += columnNeckPath(PAD + caps[i][1] - ROW / 2, PAD + caps[i + 1][0] + ROW / 2, PAD, NECK_REACH, inset);
         return d;
-    });
+    };
+    const parts = [t0, b0, t1, b1, t2, b2, ...grows, px, py, reach];
+    const outline = useTransform(parts, shape(0));
+    const inner = useTransform(parts, shape(RIM));
 
     // a press swells the capsule under the finger
     const box = useRef<HTMLDivElement>(null);
@@ -142,7 +148,7 @@ const RightStack = ({ translations, visible, phone, onZoomIn, onZoomOut, onLocat
             animate={{ '--fade': 1 }}
             transition={{ type: 'spring', duration: 0.7, bounce: 0.28, delay: 0.2 }}
         >
-            <LiquidGlass outline={outline} width={`${ROW + 2 * PAD}px`} height={`${height + 2 * PAD}px`} />
+            <LiquidGlass outline={outline} inner={inner} width={`${ROW + 2 * PAD}px`} height={`${height + 2 * PAD}px`} />
             {groups.map((buttons, i) => (
                 <StackGroup key={i} index={i} top={edges[i][0]} bottom={edges[i][1]} shown={i === 2 || visible}>
                     {buttons}

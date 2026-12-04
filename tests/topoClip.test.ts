@@ -62,4 +62,10 @@ test('the masks cut where the countries meet', () => {
     assert.equal(classify(bay, ...tile(9.18, 48.78, 12)), 'out', 'Stuttgart, Baden-Württemberg');
     assert.equal(classify(bay, ...tile(13.04, 47.80, 13)), 'out', 'Salzburg, Austria');
     assert.equal(classify(sval, ...tile(15.63, 78.22, 12)), 'in', 'Longyearbyen');
+    const on = load('CA-ON');
+    assert.equal(classify(on, ...tile(-79.38, 43.65, 12)), 'in', 'Toronto');
+    assert.equal(classify(on, ...tile(-83.05, 42.34, 16)), 'out', 'Detroit, USA');
+    assert.equal(classify(on, ...tile(-73.57, 45.50, 12)), 'out', 'Montreal, Quebec');
+    assert.equal(classify(on, ...tile(-75.70, 45.42, 16)), 'in', 'Ottawa');
+    assert.equal(classify(on, ...tile(-75.73, 45.48, 16)), 'out', 'Gatineau, Quebec');
 });

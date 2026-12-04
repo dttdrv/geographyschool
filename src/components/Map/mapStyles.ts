@@ -95,6 +95,7 @@ export const TOPO_MAPS: Record<string, { tiles: string; maxzoom: number; credit:
     'AU-NSW': { tiles: 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Topo_Map/MapServer/tile/{z}/{y}/{x}', maxzoom: 16, credit: [{ text: '© Spatial Services NSW', href: 'https://www.spatial.nsw.gov.au' }, { text: ' (CC BY 4.0)' }] },
     'AU-QLD': { tiles: 'https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Basemaps/QldMap_Topo/MapServer/tile/{z}/{y}/{x}', maxzoom: 18, credit: [{ text: '© State of Queensland', href: 'https://www.data.qld.gov.au' }, { text: ' (CC BY 4.0)' }] },
     'AU-TAS': { tiles: 'https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps/Topographic/MapServer/tile/{z}/{y}/{x}', maxzoom: 18, credit: [{ text: '© State of Tasmania', href: 'https://www.thelist.tas.gov.au' }, { text: ' (CC BY 3.0 AU)' }] },
+    'CA-ON': { tiles: 'https://ws.lioservices.lrc.gov.on.ca/arcgis1061a/rest/services/LIO_Cartographic/LIO_Topographic/MapServer/tile/{z}/{y}/{x}', maxzoom: 17, credit: [{ text: 'Contains information licensed under the ' }, { text: 'Open Government Licence – Ontario', href: 'https://www.ontario.ca/page/open-government-licence-ontario' }] }
 };
 const topoMapId = (code: string) => `topo-${code.toLowerCase()}`;
 

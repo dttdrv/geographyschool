@@ -174,9 +174,7 @@
 }
 
 .liquid-edge {
-    fill: none;
-    stroke: rgb(255 255 255 / calc(0.8 * var(--fade, 1)));
-    stroke-width: 2px;
+    fill: rgb(255 255 255 / calc(0.8 * var(--fade, 1)));
 }
 
 .zoom-btn:active,

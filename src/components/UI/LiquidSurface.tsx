@@ -6,6 +6,8 @@ import { swellPath } from '../../utils/liquid';
 export const PAD = 12;
 /** how far a pressed part swells */
 export const PRESS_GROW = 3;
+/** the lit rim's width, inside the outline */
+export const RIM = 1;
 
 interface LiquidSurfaceProps {
     /** the element whose box the glass fills; the surface sits at that box's top left */
@@ -31,8 +33,11 @@ const LiquidSurface = ({ target, maxRadius = Infinity, radius, size, pressable }
     const px = useMotionValue(0), py = useMotionValue(0), reach = useMotionValue(0), grow = useMotionValue(0);
     const fixedRadius = useMotionValue(maxRadius);
     const corner = radius ?? fixedRadius;
-    const outline = useTransform([width, height, px, py, grow, reach, corner], ([w, h, x, y, g, r, c]: number[]) =>
-        swellPath(PAD, PAD, w, h, Math.min(c, w / 2, h / 2), x + PAD, y + PAD, g, r));
+    const shape = (inset: number) => ([w, h, x, y, g, r, c]: number[]) =>
+        swellPath(PAD + inset, PAD + inset, w - 2 * inset, h - 2 * inset, Math.min(c, w / 2, h / 2) - inset, x + PAD, y + PAD, g, r);
+    const parts = [width, height, px, py, grow, reach, corner];
+    const outline = useTransform(parts, shape(0));
+    const inner = useTransform(parts, shape(RIM));
     const wide = useTransform(width, w => `${w + 2 * PAD}px`);
     const tall = useTransform(height, h => `${h + 2 * PAD}px`);
 
@@ -71,11 +76,12 @@ const LiquidSurface = ({ target, maxRadius = Infinity, radius, size, pressable }
         };
     }, [target, pressable, size, measuredWidth, measuredHeight, px, py, reach, grow]);
 
-    return <LiquidGlass outline={outline} width={wide} height={tall} />;
+    return <LiquidGlass outline={outline} inner={inner} width={wide} height={tall} />;
 };
 
-/** glass clipped to an outline, its shadow below and its lit rim above; sized with room around it */
-export const LiquidGlass = ({ outline, width, height }: { outline: MotionValue<string>; width: MotionValue<string> | string; height: MotionValue<string> | string }) => {
+/** glass clipped to an outline, its shadow below and its lit rim above; sized with room around it.
+ *  `inner` is the outline moved in by RIM: the rim is the band between them */
+export const LiquidGlass = ({ outline, inner, width, height }: { outline: MotionValue<string>; inner: MotionValue<string>; width: MotionValue<string> | string; height: MotionValue<string> | string }) => {
     const rim = useId();
     const clip = useTransform(outline, d => `path('${d}')`);
     return (
@@ -84,15 +90,16 @@ export const LiquidGlass = ({ outline, width, height }: { outline: MotionValue<s
                 <motion.path d={outline} />
             </motion.svg>
             <motion.div className="liquid-glass" style={{ width, height, clipPath: clip }} />
-            {/* the lit rim: a 2px stroke on the outline, clipped to its inside, so a 1px line just within the edge
-                (a stroke is redrawn cheaply every frame of a morph; the erode filter it replaces was re-rasterised) */}
+            {/* the lit rim, along only the outside of the shape where its parts overlap: the inner outline stroked
+                twice the rim's width and filled over leaves the stroke's outer half, the band just inside the edge.
+                A stroke clipped to the outline also lit the parts' edges inside the shape */}
             <motion.svg className="liquid-edge" style={{ width, height }}>
                 <defs>
-                    <clipPath id={rim}>
-                        <motion.path d={outline} />
-                    </clipPath>
+                    <mask id={rim}>
+                        <motion.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
+                    </mask>
                 </defs>
-                <motion.path d={outline} clipPath={`url(#${rim})`} />
+                <rect width="100%" height="100%" mask={`url(#${rim})`} />
             </motion.svg>
         </div>
     );

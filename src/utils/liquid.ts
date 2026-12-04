@@ -77,8 +77,8 @@ export function liquidPath(a: Pill, b: Pill | null, inset = 0): string {
  * bottom end circle is centred at y = ca and a lower one whose top end circle is centred at y = cb.
  * It is neckPath turned a quarter clockwise, which keeps its winding, so it still joins the union.
  */
-export function columnNeckPath(ca: number, cb: number, x0: number, reach = NECK_REACH): string {
-    return neckPath(ca, cb, 0, reach).replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x: string, y: string) => `${fmt(x0 + ROW - Number(y))},${x}`);
+export function columnNeckPath(ca: number, cb: number, x0: number, reach = NECK_REACH, inset = 0): string {
+    return neckPath(ca, cb, 0, reach, inset).replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x: string, y: string) => `${fmt(x0 + ROW - Number(y))},${x}`);
 }
 
 /** a circle, clockwise; a pressed button's swell on its capsule */

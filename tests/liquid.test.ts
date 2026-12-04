@@ -124,3 +124,11 @@ test('an inset outline is the outline moved in: pills shrink exactly, the neck m
     const a = { x0: 0, x1: 200, top: 0, height: ROW, grow: 2 }, b = { x0: 230, x1: 278, top: 0, height: ROW, grow: 0 };
     assert.equal(liquidPath(a, b, inset), liquidPath({ ...a, grow: 2 - inset }, null) + liquidPath({ ...b, grow: -inset }, null) + neckPath(200 - R, 230 + R, 0, NECK_REACH, inset));
 });
+
+test('a column neck moved in is the row neck moved in, turned', () => {
+    const turned = (d: string, x0: number) => d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x: string, y: string) => `${Math.round((x0 + ROW - Number(y)) * 100) / 100},${x}`);
+    for (const [ca, cb] of [[100, 150], [100, 140], [100, 152]]) {
+        assert.equal(columnNeckPath(ca, cb, 12, 6, 1), turned(neckPath(ca, cb, 0, 6, 1), 12));
+        assert.notEqual(columnNeckPath(ca, cb, 12, 6, 1), columnNeckPath(ca, cb, 12, 6));
+    }
+});
