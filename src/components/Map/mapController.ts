@@ -14,6 +14,7 @@ import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
 import { publishCoords } from '../../utils/coords';
 import { starfieldUrl } from './starfield';
 import { ensurePmtilesProtocol } from './pmtilesProtocol';
+import { registerTopoClip } from './topoClip';
 import { createSatelliteBuildings } from './satelliteBuildings';
 import { setSearchView } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
@@ -136,6 +137,7 @@ const div = (className: string, html = '') => {
 
 /** Owns the map and everything drawn on it. React only tells it what state to show. */
 export function createMapController(container: HTMLElement, callbacks: MapCallbacks) {
+    registerTopoClip();
     const map = new MapLibre({
         container,
         style: mapStyle,

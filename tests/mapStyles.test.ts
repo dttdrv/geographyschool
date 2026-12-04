@@ -11,6 +11,7 @@ import {
     BUILDINGS_SOURCE_ID,
     BUILDINGS_SOURCE,
     BUILDING_3D_STYLE,
+    CLIPPED_TOPO,
     DEM_TILES,
     FEATURE_LAYER_IDS,
     INK,
@@ -105,7 +106,12 @@ test('DEM and topographic raster sources start hidden and national sheets are st
     assert.equal(otm.type, 'raster');
     assert.equal(otm.maxzoom, 17);
 
-    const nationalSources = ['topo-usgs', 'topo-bg', 'topo-ign', 'topo-swisstopo', 'topo-basemap-at', 'topo-kartverket'] as const;
+    const clipped = Object.keys(CLIPPED_TOPO).map(code => `topo-${code.toLowerCase()}`);
+    for (const id of clipped) {
+        const src = mapStyle.sources[id];
+        assert.ok(src?.type === 'raster' && src.tiles?.[0].startsWith('topoclip://'), `${id} must be cut at its borders`);
+    }
+    const nationalSources = [...clipped, 'topo-basemap-at', 'topo-kartverket'];
     for (const id of nationalSources) {
         const src = mapStyle.sources[id];
         assert.equal(src.type, 'raster', `${id} must be raster`);
@@ -146,9 +152,9 @@ test('topographic, feature, satellite, 3D building, and label layers are ordered
     assert.ok(indexOf('topo-relief') < indexOf('topo-hillshade'), 'hillshade must shade over color-relief');
     assert.ok(maxTopoOverview < minFeature, 'low-zoom topo relief/hillshade must sit below shared water and roads');
     assert.ok(maxFeature < minTopoRaster, 'detailed topo rasters must cover 2D vector features');
-    assert.ok(indexOf('topo-otm') < indexOf('topo-ign'), 'national sheets must sit above worldwide OpenTopoMap');
-    assert.ok(indexOf('topo-ign') < indexOf('topo-swisstopo'), 'swisstopo must sit above IGN France');
-    assert.ok(indexOf('topo-swisstopo') < indexOf('topo-basemap-at'), 'transparent-edge basemap.at must sit above swisstopo');
+    for (const id of ['topo-esp', 'topo-jpn', 'topo-fra', 'topo-che', 'topo-basemap-at', 'topo-kartverket']) {
+        assert.ok(indexOf('topo-otm') < indexOf(id), `${id} must sit above worldwide OpenTopoMap`);
+    }
     assert.ok(maxTopoRaster < indexOf('satellite-overview'), 'satellite must cover topographic rasters');
     // the 3D buildings are inserted right under BUILDING_3D_BEFORE when 3D is first turned on
     assert.equal(indexOf(BUILDING_3D_BEFORE), indexOf('satellite') + 1, '3D buildings must render right above satellite and topo rasters');

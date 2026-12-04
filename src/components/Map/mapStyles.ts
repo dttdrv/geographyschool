@@ -1,5 +1,6 @@
 import type { ExpressionSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
+import { TOPO_MASKS } from './topoMasks.ts';
 
 export type MapStyleId = 'political' | 'satellite' | 'topographic';
 export type MapLanguage = 'en' | 'bg' | 'it';
@@ -34,6 +35,18 @@ export const ATTRIBUTION: Record<MapStyleId, { text: string; href?: string }[]> 
         { text: ' (CC BY-SA 4.0) · ' },
         { text: '© Kartverket', href: 'https://www.kartverket.no' },
         { text: ' (CC BY 4.0) · ' },
+        { text: '© IGN España', href: 'https://www.ign.es' },
+        { text: ' (CC BY 4.0) · ' },
+        { text: '国土地理院', href: 'https://maps.gsi.go.jp/development/ichiran.html' },
+        { text: ' · © ' },
+        { text: 'BKG', href: 'https://www.bkg.bund.de' },
+        { text: ' (2026) ' },
+        { text: 'dl-de/by-2-0', href: 'https://www.govdata.de/dl-de/by-2-0' },
+        { text: ' · ' },
+        { text: '© NGI', href: 'https://www.ngi.be' },
+        { text: ' · TomTom · ' },
+        { text: 'NLSC', href: 'https://maps.nlsc.gov.tw' },
+        { text: ' (OGDL) · ' },
         { text: '© Mapterhorn', href: 'https://mapterhorn.com/attribution' },
         { text: ' · © OpenStreetMap · 3D buildings ' },
         { text: 'Overture Maps', href: 'https://overturemaps.org' }
@@ -68,8 +81,26 @@ const BASEMAP_AT_TILES = 'https://mapsneu.wien.gv.at/basemap/geolandbasemap/norm
 // Kartverket's topographic map (CC BY 4.0): transparent outside Norway (measured over Stockholm), so its box may
 // cover Sweden and Finland without hiding OpenTopoMap there
 const KARTVERKET_TILES = 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png';
-const USGS_TOPO_TILES = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
-const BGMOUNTAINS_TILES = 'https://bgmtile.kade.si/{z}/{x}/{y}.png';
+
+/** the protocol that cuts a national map at its country's land borders (topoClip.ts) */
+export const TOPO_CLIP_PROTOCOL = 'topoclip';
+/**
+ * National topographic maps that paint beyond their country (blank land, grey fill or their own sheets of the
+ * neighbours), so each is cut at the country's land borders; maxzoom is each service's deepest level
+ */
+export const CLIPPED_TOPO: Record<string, { tiles: string; maxzoom: number }> = {
+    USA: { tiles: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', maxzoom: 16 },
+    BGR: { tiles: 'https://bgmtile.kade.si/{z}/{x}/{y}.png', maxzoom: 18 },
+    FRA: { tiles: IGN_PLAN_TILES, maxzoom: 18 },
+    CHE: { tiles: SWISSTOPO_TILES, maxzoom: 18 },
+    ESP: { tiles: 'https://www.ign.es/wmts/mapa-raster?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MTN&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', maxzoom: 18 },
+    JPN: { tiles: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', maxzoom: 18 },
+    DEU: { tiles: 'https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png', maxzoom: 18 },
+    BEL: { tiles: 'https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png', maxzoom: 18 },
+    // open data (Open Government Data License) only at 1:18000 and smaller, which is level 15
+    TWN: { tiles: 'https://wmts.nlsc.gov.tw/wmts/EMAP5_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}', maxzoom: 15 }
+};
+const clippedTopoId = (code: string) => `topo-${code.toLowerCase()}`;
 
 /** the detail photos take over from the mosaic between these zooms */
 const DETAIL_FROM = 11.5;
@@ -196,19 +227,13 @@ const topographicOverviewLayers: LayerSpecification[] = [
 ];
 
 /**
- * Worldwide OpenTopoMap plus national topographic sheets strictly clipped to each country's bounds.
- * Stacking order matters at shared alpine borders:
- * - swisstopo sits above IGN France so Switzerland gets Swiss National Maps rather than IGN's abroad grey fill
- * - basemap.at sits above swisstopo because its PNG tiles are transparent outside Austria
+ * Worldwide OpenTopoMap under national topographic maps, each ending at its country's land borders: the clipped ones
+ * are cut there, basemap.at and Kartverket are transparent outside Austria and Norway, so the order among them is free
  */
+const NATIONAL_TOPO_IDS = [...Object.keys(CLIPPED_TOPO).map(clippedTopoId), 'topo-basemap-at', 'topo-kartverket'];
 const topographicRasterLayers: LayerSpecification[] = [
     topoRasterLayer('topo-otm', OTM_FROM),
-    topoRasterLayer('topo-usgs', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-bg', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-ign', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-swisstopo', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-basemap-at', NATIONAL_TOPO_FROM),
-    topoRasterLayer('topo-kartverket', NATIONAL_TOPO_FROM)
+    ...NATIONAL_TOPO_IDS.map(id => topoRasterLayer(id, NATIONAL_TOPO_FROM))
 ];
 
 /** vector features shared by the political map and the low-zoom topographic overview; covered by satellite and detailed topo rasters */
@@ -282,12 +307,7 @@ export const TOPO_OVERVIEW_LAYER_IDS = topographicOverviewLayers.map(layer => la
 /** each topographic raster layer with the opacity it uses while topographic is active */
 export const TOPO_RASTER_LAYERS: [string, number | ExpressionSpecification][] = [
     ['topo-otm', zoomed(OTM_FROM, 0, OTM_FULL, 1)],
-    ['topo-usgs', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-bg', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-ign', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-swisstopo', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-basemap-at', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)],
-    ['topo-kartverket', zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)]
+    ...NATIONAL_TOPO_IDS.map((id): [string, ExpressionSpecification] => [id, zoomed(NATIONAL_TOPO_FROM, 0, NATIONAL_TOPO_FULL, 1)])
 ];
 export const TOPO_RASTER_LAYER_IDS = TOPO_RASTER_LAYERS.map(([id]) => id);
 export const TOPO_LAYER_IDS = [...TOPO_OVERVIEW_LAYER_IDS, ...TOPO_RASTER_LAYER_IDS];
@@ -420,10 +440,9 @@ export const mapStyle: StyleSpecification = {
         [TERRAIN_SOURCE_ID]: { ...DEM_SOURCE },
         // worldwide + national topographic raster sources; layers start hidden so political/satellite never request them
         'topo-otm': { type: 'raster', tiles: OTM_TILES, tileSize: 256, maxzoom: 17 },
-        'topo-usgs': { type: 'raster', tiles: [USGS_TOPO_TILES], tileSize: 256, maxzoom: 16, bounds: [-125.0, 24.3, -66.9, 49.4] },
-        'topo-bg': { type: 'raster', tiles: [BGMOUNTAINS_TILES], tileSize: 256, maxzoom: 18, bounds: [22.35, 41.23, 28.61, 44.22] },
-        'topo-ign': { type: 'raster', tiles: [IGN_PLAN_TILES], tileSize: 256, maxzoom: 18, bounds: [-5.15, 41.33, 9.56, 51.09] },
-        'topo-swisstopo': { type: 'raster', tiles: [SWISSTOPO_TILES], tileSize: 256, maxzoom: 18, bounds: [5.96, 45.82, 10.49, 47.81] },
+        ...Object.fromEntries(Object.entries(CLIPPED_TOPO).map(([code, { maxzoom }]) => [clippedTopoId(code), {
+            type: 'raster', tiles: [`${TOPO_CLIP_PROTOCOL}://${code}/{z}/{x}/{y}`], tileSize: 256, maxzoom, bounds: TOPO_MASKS[code].bounds
+        } satisfies SourceSpecification])),
         'topo-basemap-at': { type: 'raster', tiles: [BASEMAP_AT_TILES], tileSize: 256, maxzoom: 18, bounds: [9.53, 46.37, 17.16, 49.02] },
         'topo-kartverket': { type: 'raster', tiles: [KARTVERKET_TILES], tileSize: 256, maxzoom: 18, bounds: [4.5, 57.9, 31.2, 71.2] },
         graticule: { type: 'geojson', data: graticule() },
