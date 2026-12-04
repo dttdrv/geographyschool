@@ -1,8 +1,8 @@
 import { addProtocol, type AddProtocolAction } from 'maplibre-gl';
-import { CLIPPED_TOPO, TOPO_CLIP_PROTOCOL } from './mapStyles.ts';
+import { TOPO_MAPS, TOPO_CLIP_PROTOCOL } from './mapStyles.ts';
 import { TOPO_MASKS, TOPO_MASK_GRID_ZOOM } from './topoMasks.ts';
 
-// The tiles of each CLIPPED_TOPO map cut at its country's land borders (masks from scripts/buildTopoMasks.mjs), as
+// The tiles of each TOPO_MAPS map cut at its country's land borders (masks from scripts/buildTopoMasks.mjs), as
 // `topoclip://<ISO3>/{z}/{x}/{y}`: a tile away from the country is empty without a download, a tile inside it is the
 // service's own bytes, and only a tile on the border is decoded and cut.
 
@@ -83,7 +83,7 @@ let canvas: HTMLCanvasElement | null = null;
 
 const load: AddProtocolAction = async (params, abortController) => {
     const [code, z, x, y] = params.url.slice(TOPO_CLIP_PROTOCOL.length + 3).split('/');
-    const template = CLIPPED_TOPO[code]?.tiles;
+    const template = TOPO_MAPS[code]?.tiles;
     if (!template) throw new Error(`no topographic map for ${code}`);
     const n = 2 ** Number(z), tx = Number(x), ty = Number(y);
     const shift = Number(z) - TOPO_MASK_GRID_ZOOM;

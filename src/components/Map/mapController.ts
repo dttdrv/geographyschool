@@ -8,8 +8,9 @@ import {
     TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_LAYER, BUILDING_3D_BEFORE, BUILDING_3D_STYLE,
     BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID, IMAGERY_DETAIL,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
-    type MapLanguage, type MapStyleId
+    TOPO_MAPS, NATIONAL_TOPO_FROM, type MapLanguage, type MapStyleId
 } from './mapStyles';
+import { TOPO_MASKS, TOPO_MASK_GRID_ZOOM } from './topoMasks';
 import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
 import { publishCoords } from '../../utils/coords';
 import { starfieldUrl } from './starfield';
@@ -30,6 +31,8 @@ export interface MapCallbacks {
     onToolDone: () => void;
     /** the clear button on the finished ruler was pressed */
     onMeasureClear: () => void;
+    /** the official topographic maps in view changed (codes of TOPO_MAPS, bottom to top), for their credits */
+    onTopoMaps: (codes: string[]) => void;
     text: () => Translation;
 }
 
@@ -282,7 +285,28 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     map.on('moveend', () => {
         const center = map.getCenter();
         setSearchView(center.lat, center.lng, map.getZoom());
+        publishTopoMaps();
     });
+
+    // ---------- the official topographic maps in view, for their credits ----------
+    // each map's area as the zoom-7 tiles its parts touch (the index its tiles are cut by)
+    const topoCells = Object.keys(TOPO_MAPS).map(code => [code, TOPO_MASKS[code].grid.map(cell => cell.split('/').map(Number))] as const);
+    let topoInView = '';
+    const publishTopoMaps = () => {
+        const codes: string[] = [];
+        if (basemap === 'topographic' && map.getZoom() >= NATIONAL_TOPO_FROM) {
+            const view = map.getBounds(), n = 2 ** TOPO_MASK_GRID_ZOOM;
+            const tileX = (lng: number) => Math.floor((lng + 180) / 360 * n);
+            const tileY = (lat: number) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
+            const [x0, x1, y0, y1] = [tileX(view.getWest()), tileX(view.getEast()), tileY(view.getNorth()), tileY(view.getSouth())];
+            for (const [code, cells] of topoCells) {
+                if (cells.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) codes.push(code);
+            }
+        }
+        if (codes.join() === topoInView) return;
+        topoInView = codes.join();
+        callbacks.onTopoMaps(codes);
+    };
 
     // ---------- ruler ----------
     const ruler: { points: LngLat[]; hover: LngLat | null } = { points: [], hover: null };
@@ -485,6 +509,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
         setBasemap(id: MapStyleId) {
             basemap = id;
+            publishTopoMaps();
             const satellite = id === 'satellite';
             const topographic = id === 'topographic';
             const ink = INK[id];

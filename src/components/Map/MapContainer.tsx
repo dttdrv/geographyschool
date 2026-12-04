@@ -9,6 +9,8 @@ export interface MapContainerProps {
     onMeasure: (measurement: string) => void;
     onToolDone: () => void;
     onMeasureClear: () => void;
+    /** the official topographic maps in view changed, for their credits */
+    onTopoMaps: (codes: string[]) => void;
     /** the map has drawn its first view */
     onReady: () => void;
     activeLayer: MapStyleId;
@@ -48,6 +50,7 @@ const MapContainer = forwardRef<MapRef, MapContainerProps>((props, ref) => {
             onMeasure: text => latest.current.onMeasure(text),
             onToolDone: () => latest.current.onToolDone(),
             onMeasureClear: () => latest.current.onMeasureClear(),
+            onTopoMaps: codes => latest.current.onTopoMaps(codes),
             text: () => translations[latest.current.currentLang]
         });
         controller.current = created;

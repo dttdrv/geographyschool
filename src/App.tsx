@@ -56,6 +56,7 @@ function App() {
 
   const handleToolDone = useCallback(() => setActiveTool(null), []);
   const [mapReady, setMapReady] = useState(false);
+  const [topoMaps, setTopoMaps] = useState<string[]>([]);
   const handleReady = useCallback(() => setMapReady(true), []);
   const handleLocationSelect = useCallback((place: SearchResult) =>
     mapRef.current?.flyToLocation([place.lng, place.lat], place.zoom, undefined, place.name), []);
@@ -69,6 +70,7 @@ function App() {
             onMeasure={setMeasurement}
             onToolDone={handleToolDone}
             onMeasureClear={handleClearMeasurement}
+            onTopoMaps={setTopoMaps}
             activeLayer={currentLayer}
             showGraticules={showGraticules}
             showLabels={showLabels}
@@ -89,6 +91,7 @@ function App() {
           onLangChange={setCurrentLang}
           translations={translations[currentLang]}
           currentLayer={currentLayer}
+          topoMaps={topoMaps}
           showGraticules={showGraticules}
           onToggleGraticules={useCallback(() => setShowGraticules(on => !on), [])}
           showLabels={showLabels}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { classify, toMask } from '../src/components/Map/topoClip.ts';
 import { TOPO_MASKS, TOPO_MASK_GRID_ZOOM } from '../src/components/Map/topoMasks.ts';
-import { CLIPPED_TOPO } from '../src/components/Map/mapStyles.ts';
+import { TOPO_MAPS } from '../src/components/Map/mapStyles.ts';
 
 const tile = (lng: number, lat: number, z: number) => {
     const n = 2 ** z;
@@ -27,7 +27,7 @@ test('a tile is in, out, or on the border of a square with a square hole', () =>
 });
 
 test('every clipped map has a mask file whose parts lie in its grid and its bounds', () => {
-    for (const code of Object.keys(CLIPPED_TOPO)) {
+    for (const code of Object.keys(TOPO_MAPS)) {
         const polygons = JSON.parse(readFileSync(new URL(`../public/data/topo-masks/${code}.json`, import.meta.url), 'utf8')) as number[][][];
         const { bounds: [w, s, e, n], grid } = TOPO_MASKS[code];
         const cells = new Set(grid);
@@ -53,4 +53,13 @@ test('the masks cut where the countries meet', () => {
     assert.equal(classify(fra, ...tile(6.14, 46.20, 14)), 'out', 'Geneva');
     assert.equal(classify(che, ...tile(6.14, 46.20, 14)), 'in', 'Geneva');
     assert.ok(Array.isArray(classify(esp, ...tile(-7.0, 38.9, 9))), 'Badajoz–Elvas: the border crosses this tile');
+    // a region ends at its country's other regions as well as at other countries
+    const cat = load('ES-CT'), bay = load('DE-BY'), sval = load('NO-21');
+    assert.equal(classify(cat, ...tile(2.17, 41.39, 12)), 'in', 'Barcelona');
+    assert.equal(classify(cat, ...tile(-0.88, 41.65, 12)), 'out', 'Zaragoza, Aragon');
+    assert.equal(classify(cat, ...tile(2.90, 42.70, 12)), 'out', 'Perpignan, France');
+    assert.equal(classify(bay, ...tile(11.58, 48.14, 12)), 'in', 'Munich');
+    assert.equal(classify(bay, ...tile(9.18, 48.78, 12)), 'out', 'Stuttgart, Baden-Württemberg');
+    assert.equal(classify(bay, ...tile(13.04, 47.80, 13)), 'out', 'Salzburg, Austria');
+    assert.equal(classify(sval, ...tile(15.63, 78.22, 12)), 'in', 'Longyearbyen');
 });

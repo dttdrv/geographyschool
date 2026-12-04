@@ -9,7 +9,7 @@ import CoordinatesReadout from './CoordinatesReadout';
 import { warmCountryOptions } from '../../utils/countryNames';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
-import { ATTRIBUTION, MAP_STYLES, type MapStyleId } from '../Map/mapStyles';
+import { ATTRIBUTION, MAP_STYLES, TOPO_MAPS, type Credit, type MapStyleId } from '../Map/mapStyles';
 import type { MapTool } from '../Map/mapController';
 import { springs } from '../../utils/animations';
 import type { SearchResult } from '../../utils/searchEngine';
@@ -46,6 +46,8 @@ interface OverlayProps {
     onLangChange: (lang: Language) => void;
     translations: Translation;
     currentLayer: MapStyleId;
+    /** the official topographic maps in view, whose credits join the line */
+    topoMaps: string[];
     showGraticules: boolean;
     onToggleGraticules: () => void;
     showLabels: boolean;
@@ -74,7 +76,7 @@ const trace = (button: HTMLElement) => {
 
 const Overlay = ({
     onToolChange, onLayerChange, measurement, onClearMeasurement,
-    currentLang, onLangChange, translations, currentLayer,
+    currentLang, onLangChange, translations, currentLayer, topoMaps,
     showGraticules, onToggleGraticules, showLabels, onToggleLabels, showBorders, onToggleBorders, terrain3d, onToggleTerrain3d,
     selectedAdminCountry, onSelectAdminCountry, activeTool, globe, onToggleGlobe,
     onLocationSelect, onZoomIn, onZoomOut, onLocateMe, ready
@@ -332,7 +334,8 @@ const Overlay = ({
             </AnimatePresence>
 
             <div className={`map-attribution ${onDark ? 'on-dark' : ''}`}>
-                {ATTRIBUTION[currentLayer].map(({ text, href }) => (href ? <a key={text} href={href} target="_blank" rel="noopener noreferrer">{text}</a> : text))}
+                {[...ATTRIBUTION[currentLayer], ...(currentLayer === 'topographic' ? topoMaps.flatMap((code): Credit[] => [{ text: ' · ' }, ...TOPO_MAPS[code].credit]) : [])]
+                    .map(({ text, href }, i) => (href ? <a key={i} href={href} target="_blank" rel="noopener noreferrer">{text}</a> : <span key={i}>{text}</span>))}
             </div>
         </div>
     );

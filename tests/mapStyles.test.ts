@@ -11,7 +11,7 @@ import {
     BUILDINGS_SOURCE_ID,
     BUILDINGS_SOURCE,
     BUILDING_3D_STYLE,
-    CLIPPED_TOPO,
+    TOPO_MAPS,
     DEM_TILES,
     FEATURE_LAYER_IDS,
     INK,
@@ -49,8 +49,12 @@ test('basemap registry order, attribution, ink, 3D building styles, and translat
     }
 
     const topoText = ATTRIBUTION.topographic.map(part => part.text).join('');
-    for (const credit of ['OpenTopoMap', 'swisstopo', 'IGN', 'basemap.at', 'USGS', 'BGMountains', 'Mapterhorn', 'OpenStreetMap']) {
+    for (const credit of ['OpenTopoMap', 'Mapterhorn', 'OpenStreetMap']) {
         assert.ok(topoText.includes(credit), `missing topographic attribution for ${credit}`);
+    }
+    // each official map carries its own credit, shown while it is in view
+    for (const [code, { credit }] of Object.entries(TOPO_MAPS)) {
+        assert.ok(credit.some(part => part.href) && credit.map(part => part.text).join('').trim(), `${code} needs a linked credit`);
     }
 
     for (const lang of ['en', 'bg', 'it'] as SupportedLanguage[]) {
@@ -106,13 +110,12 @@ test('DEM and topographic raster sources start hidden and national sheets are st
     assert.equal(otm.type, 'raster');
     assert.equal(otm.maxzoom, 17);
 
-    const clipped = Object.keys(CLIPPED_TOPO).map(code => `topo-${code.toLowerCase()}`);
+    const clipped = Object.keys(TOPO_MAPS).map(code => `topo-${code.toLowerCase()}`);
     for (const id of clipped) {
         const src = mapStyle.sources[id];
         assert.ok(src?.type === 'raster' && src.tiles?.[0].startsWith('topoclip://'), `${id} must be cut at its borders`);
     }
-    const nationalSources = [...clipped, 'topo-basemap-at', 'topo-kartverket'];
-    for (const id of nationalSources) {
+    for (const id of clipped) {
         const src = mapStyle.sources[id];
         assert.equal(src.type, 'raster', `${id} must be raster`);
         assert.ok(Array.isArray(src.bounds) && src.bounds.length === 4, `${id} must set country bounds`);
@@ -152,8 +155,12 @@ test('topographic, feature, satellite, 3D building, and label layers are ordered
     assert.ok(indexOf('topo-relief') < indexOf('topo-hillshade'), 'hillshade must shade over color-relief');
     assert.ok(maxTopoOverview < minFeature, 'low-zoom topo relief/hillshade must sit below shared water and roads');
     assert.ok(maxFeature < minTopoRaster, 'detailed topo rasters must cover 2D vector features');
-    for (const id of ['topo-esp', 'topo-jpn', 'topo-fra', 'topo-che', 'topo-basemap-at', 'topo-kartverket']) {
-        assert.ok(indexOf('topo-otm') < indexOf(id), `${id} must sit above worldwide OpenTopoMap`);
+    for (const code of Object.keys(TOPO_MAPS)) {
+        assert.ok(indexOf('topo-otm') < indexOf(`topo-${code.toLowerCase()}`), `${code} must sit above worldwide OpenTopoMap`);
+    }
+    // a region lies over its country's map
+    for (const [country, region] of [['ESP', 'ES-CT'], ['ESP', 'ES-VC'], ['DEU', 'DE-BY'], ['AUS', 'AU-NSW'], ['AUS', 'AU-QLD'], ['AUS', 'AU-TAS'], ['NOR', 'NO-21'], ['NOR', 'NO-22']]) {
+        assert.ok(indexOf(`topo-${country.toLowerCase()}`) < indexOf(`topo-${region.toLowerCase()}`), `${region} must lie over ${country}`);
     }
     assert.ok(maxTopoRaster < indexOf('satellite-overview'), 'satellite must cover topographic rasters');
     // the 3D buildings are inserted right under BUILDING_3D_BEFORE when 3D is first turned on
