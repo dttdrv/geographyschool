@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, type RefObject } from 'react';
-import { motion, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
+import { m, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import { swellPath } from '../../utils/liquid';
 
 /** room around the shape for the swell and the shadow (the .liquid-surface offset) */
@@ -86,21 +86,21 @@ export const LiquidGlass = ({ outline, inner, width, height }: { outline: Motion
     const clip = useTransform(outline, d => `path('${d}')`);
     return (
         <div className="liquid-surface" aria-hidden="true">
-            <motion.svg className="liquid-shadow" style={{ width, height }}>
-                <motion.path d={outline} />
-            </motion.svg>
-            <motion.div className="liquid-glass" style={{ width, height, clipPath: clip }} />
+            <m.svg className="liquid-shadow" style={{ width, height }}>
+                <m.path d={outline} />
+            </m.svg>
+            <m.div className="liquid-glass" style={{ width, height, clipPath: clip }} />
             {/* the lit rim, along only the outside of the shape where its parts overlap: the inner outline stroked
                 twice the rim's width and filled over leaves the stroke's outer half, the band just inside the edge.
                 A stroke clipped to the outline also lit the parts' edges inside the shape */}
-            <motion.svg className="liquid-edge" style={{ width, height }}>
+            <m.svg className="liquid-edge" style={{ width, height }}>
                 <defs>
                     <mask id={rim}>
-                        <motion.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
+                        <m.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
                     </mask>
                 </defs>
                 <rect width="100%" height="100%" mask={`url(#${rim})`} />
-            </motion.svg>
+            </m.svg>
         </div>
     );
 };

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { LanguagesCloseIcon } from './icons';
-import { motion, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
+import { m, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import SearchBar from './SearchBar';
 import { useOnClickOutside } from '../../hooks/useOnClickOutside';
 import { springs, stagger } from '../../utils/animations';
@@ -108,22 +108,22 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
     return (
         <div ref={root} className="top-bar" style={{ width }}>
             <svg className="top-bar-shadow" width={width} height={ROW} aria-hidden="true">
-                <motion.path d={outline} />
+                <m.path d={outline} />
             </svg>
-            <motion.div className={`top-bar-glass ${searchOpen ? 'is-open' : ''}`} style={{ clipPath: clip, top: -ROOM, left: -ROOM, width: width + 2 * ROOM, height: roomy }} />
+            <m.div className={`top-bar-glass ${searchOpen ? 'is-open' : ''}`} style={{ clipPath: clip, top: -ROOM, left: -ROOM, width: width + 2 * ROOM, height: roomy }} />
             {/* the lit rim follows only the outside of the joined shape, not where its parts overlap: the outline
                 moved in by the rim's width, stroked twice as wide and filled over, leaves the stroke's outer half,
                 which is the band just inside the outline (an SVG filter did this, and Chrome kept showing it stale) */}
             <svg className="top-bar-edge" width={width} height={ROW} aria-hidden="true">
                 <defs>
                     <mask id="top-bar-rim">
-                        <motion.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
+                        <m.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
                     </mask>
                 </defs>
-                <motion.rect x={-ROOM} y={-ROOM} width={width + 2 * ROOM} height={roomy} mask="url(#top-bar-rim)" />
+                <m.rect x={-ROOM} y={-ROOM} width={width + 2 * ROOM} height={roomy} mask="url(#top-bar-rim)" />
             </svg>
 
-            <motion.div
+            <m.div
                 className="top-bar-search"
                 style={{ x: a0, width: searchWidth, height, pointerEvents: langOpen ? 'none' : 'auto' }}
                 animate={{ opacity: langOpen ? 0 : 1 }}
@@ -140,9 +140,9 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
                     onSelect={onSelect}
                     closeSignal={closeSignal}
                 />
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
                 className="top-bar-lang"
                 // hidden inside the open search it must not take the search's clicks
                 style={{ x: b0, width: langWidth, pointerEvents: searchOpen ? 'none' : 'auto' }}
@@ -154,18 +154,18 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
             >
                 <AnimatePresence>
                     {langOpen && (
-                        <motion.div className="lang-options" variants={stagger.parent} initial="initial" animate="animate" exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+                        <m.div className="lang-options" variants={stagger.parent} initial="initial" animate="animate" exit={{ opacity: 0, transition: { duration: 0.1 } }}>
                             {LANGUAGES.map(lang => (
-                                <motion.button
+                                <m.button
                                     key={lang}
                                     variants={stagger.child}
                                     className={`lang-option-btn ${language === lang ? 'active' : ''}`}
                                     onClick={() => { onLangChange(lang); setLangOpen(false); }}
                                 >
                                     {lang.toUpperCase()}
-                                </motion.button>
+                                </m.button>
                             ))}
-                        </motion.div>
+                        </m.div>
                     )}
                 </AnimatePresence>
                 <button
@@ -177,7 +177,7 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
                 >
                     <LanguagesCloseIcon open={langOpen} size={22} />
                 </button>
-            </motion.div>
+            </m.div>
         </div>
     );
 };

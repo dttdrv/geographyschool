@@ -4,8 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import { startMapPrewarm } from './components/Map/prewarm'
 
-// Kick off MapContainer, MapLibre's worker, and the initial z2 Europe tiles in parallel
-void import('./components/Map/MapContainer')
+// MapLibre's worker and the first tiles start alongside the map chunk (App.tsx fetches it)
 startMapPrewarm(workerUrl)
 
 createRoot(document.getElementById('root')!).render(

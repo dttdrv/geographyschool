@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Icon, MenuCloseIcon, GlobeMapIcon, EyeToggleIcon, MaximizeMinimizeIcon } from './icons';
-import { motion, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
+import { m, AnimatePresence, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import './Overlay.css';
 import TopBar from './TopBar';
 import RightStack from './RightStack';
@@ -164,7 +164,7 @@ const Overlay = ({
             {/* TOP CENTER: search and language, one piece of glass (TopBar) */}
             <AnimatePresence>
                 {ready && uiVisible && (
-                    <motion.div
+                    <m.div
                         className="top-center-group fades"
                         {...emergeGlass(0.05)}
                         exit={{ '--fade': 0, transition: springs.snappy }}
@@ -178,14 +178,14 @@ const Overlay = ({
                             closeSignal={topBarClose}
                             onOpen={closeLayers}
                         />
-                    </motion.div>
+                    </m.div>
                 )}
             </AnimatePresence>
 
             {/* BOTTOM LEFT: coordinates and scale */}
             <AnimatePresence>
                 {ready && uiVisible && !isMobile && (
-                    <motion.div
+                    <m.div
                         className="bottom-left-stack"
                         initial={{ opacity: 0, scale: 0.72 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -194,7 +194,7 @@ const Overlay = ({
                         exit={{ x: -80, opacity: 0, transition: springs.snappy }}
                     >
                         <CoordinatesReadout onDark={onDark} />
-                    </motion.div>
+                    </m.div>
                 )}
             </AnimatePresence>
 
@@ -221,7 +221,7 @@ const Overlay = ({
                 fullscreenButton={
                     <AnimatePresence initial={false}>
                         {uiVisible && !isMobile && (
-                            <motion.button
+                            <m.button
                                 key="fullscreen"
                                 className="zoom-btn"
                                 initial={{ opacity: 0, scale: 0.6 }}
@@ -232,7 +232,7 @@ const Overlay = ({
                                 aria-label={isFullscreen ? translations.view.exitFullscreen : translations.view.fullscreen}
                             >
                                 <MaximizeMinimizeIcon maximized={isFullscreen} size={22} />
-                            </motion.button>
+                            </m.button>
                         )}
                     </AnimatePresence>
                 }
@@ -251,7 +251,7 @@ const Overlay = ({
             {/* BOTTOM CENTER: the dock grows into the layer panel */}
             <AnimatePresence>
                 {ready && uiVisible && (
-                    <motion.div
+                    <m.div
                         className="dock-wrapper fades"
                         ref={dockRef}
                         {...emergeGlass(0.12)}
@@ -259,11 +259,11 @@ const Overlay = ({
                     >
                         {/* the glass is drawn around the dock rather than on it, so a pressed button can swell past its edge */}
                         <LiquidSurface target={dockRef} radius={dockR} size={dockSize} pressable=".dock-btn, .dock-center-btn" />
-                        <motion.div className="morphing-dock" style={{ width: dockW, height: dockH, borderRadius: dockR }}>
+                        <m.div className="morphing-dock" style={{ width: dockW, height: dockH, borderRadius: dockR }}>
                             {/* the two contents cross: the leaving one is taken out of the layout at once */}
                             <AnimatePresence mode="popLayout" initial={false}>
                                 {showLayers ? (
-                                    <motion.div
+                                    <m.div
                                         key="panel"
                                         className="morphed-panel-content"
                                         initial={{ opacity: 0, scale: 0.94, filter: 'blur(8px)' }}
@@ -290,9 +290,9 @@ const Overlay = ({
                                                 onSelectAdminCountry={onSelectAdminCountry}
                                             />
                                         </div>
-                                    </motion.div>
+                                    </m.div>
                                 ) : (
-                                    <motion.div
+                                    <m.div
                                         key="dock"
                                         ref={measureDock}
                                         className="dock-buttons"
@@ -322,7 +322,7 @@ const Overlay = ({
                                         >
                                             <Icon name="ruler" />
                                         </button>
-                                    </motion.div>
+                                    </m.div>
                                 )}
                             </AnimatePresence>
 
@@ -336,8 +336,8 @@ const Overlay = ({
                             >
                                 <MenuCloseIcon open={showLayers} size={22} />
                             </button>
-                        </motion.div>
-                    </motion.div>
+                        </m.div>
+                    </m.div>
                 )}
             </AnimatePresence>
 

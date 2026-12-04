@@ -1,4 +1,4 @@
-import { motion, useReducedMotion, type SVGMotionProps, type Transition } from 'framer-motion';
+import { m, useReducedMotion, type SVGMotionProps, type Transition } from 'framer-motion';
 import { MORPH_PAIRS, type MorphPairName, type MorphState, type MorphStroke } from './paths';
 
 const MORPH_SPRING: Transition = { type: 'spring', duration: 0.45, bounce: 0.25 };
@@ -85,7 +85,7 @@ export function MorphIcon({
     const hidden = ariaHidden ?? (ariaLabel ? undefined : true);
 
     return (
-        <motion.svg
+        <m.svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
             width={size}
@@ -130,7 +130,7 @@ export function MorphIcon({
                 const hasTransform = animateTarget.y !== undefined || animateTarget.rotate !== undefined;
 
                 return (
-                    <motion.path
+                    <m.path
                         key={stroke.id}
                         fill="none"
                         style={hasTransform ? { transformOrigin: '12px 12px' } : undefined}
@@ -140,7 +140,7 @@ export function MorphIcon({
                     />
                 );
             })}
-        </motion.svg>
+        </m.svg>
     );
 }
 

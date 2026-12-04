@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
-import { MotionConfig } from 'framer-motion';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
 import type { MapRef } from './components/Map/MapContainer';
 import type { MapTool } from './components/Map/mapController';
 import type { MapStyleId } from './components/Map/mapStyles';
@@ -8,8 +8,11 @@ import { translations, type SupportedLanguage } from './utils/translations';
 import type { SearchResult } from './utils/searchEngine';
 import { usePreventUIZoom } from './hooks/usePreventUIZoom';
 
-// the map engine is most of the download; the controls appear without waiting for it
-const MapContainer = lazy(() => import('./components/Map/MapContainer'));
+// the map engine is most of the download, so it is a chunk of its own, fetched from the start. It is mounted from
+// state, not through lazy() and Suspense: React holds a Suspense boundary's reveal until 300 ms after its fallback
+// showed, which kept the map from starting for that long whenever the chunk came sooner
+const mapModule = import('./components/Map/MapContainer');
+type MapView = typeof import('./components/Map/MapContainer').default;
 
 const LANGUAGE_KEY = 'language';
 
@@ -55,6 +58,12 @@ function App() {
   }, []);
 
   const handleToolDone = useCallback(() => setActiveTool(null), []);
+  const [MapContainer, setMapContainer] = useState<MapView | null>(null);
+  useEffect(() => {
+    let live = true;
+    mapModule.then(module => { if (live) setMapContainer(() => module.default); }, error => console.error('[map] load:', error));
+    return () => { live = false; };
+  }, []);
   const [mapReady, setMapReady] = useState(false);
   const [topoMaps, setTopoMaps] = useState<string[]>([]);
   const handleReady = useCallback(() => setMapReady(true), []);
@@ -62,9 +71,11 @@ function App() {
     mapRef.current?.flyToLocation([place.lng, place.lat], place.zoom, undefined, place.name), []);
 
   return (
+    // animations without drag and layout, which nothing uses: a smaller framer-motion. strict: a stray motion.* throws
+    <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
       <div className="App">
-        <Suspense fallback={null}>
+        {MapContainer && (
           <MapContainer
             ref={mapRef}
             onMeasure={setMeasurement}
@@ -81,7 +92,7 @@ function App() {
             terrain3d={terrain3d}
             onReady={handleReady}
           />
-        </Suspense>
+        )}
         <Overlay
           onToolChange={handleToolChange}
           onLayerChange={setCurrentLayer}
@@ -113,6 +124,7 @@ function App() {
         />
       </div>
     </MotionConfig>
+    </LazyMotion>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { Icon, type StaticIconName } from './icons';
 import { springs } from '../../utils/animations';
 import type { SearchResult } from '../../utils/searchEngine';
@@ -64,7 +64,7 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
     return (
         <AnimatePresence>
             {isVisible && (
-                <motion.div
+                <m.div
                     className="search-dropdown"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -88,7 +88,7 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
                                 const name = (language === 'bg' ? result.nameBg : language === 'it' ? result.nameIt : undefined) ?? result.name;
                                 const country = result.countryCode ? regionNames.of(result.countryCode) : undefined;
                                 return (
-                                    <motion.div
+                                    <m.div
                                         key={result.id}
                                         role="option"
                                         aria-selected={index === selectedIndex}
@@ -107,13 +107,13 @@ const SearchDropdown = ({ results, status, isVisible, onHeight, selectedIndex, o
                                             <div className="search-result-sub">{result.type !== 'country' ? [result.context, country].filter(Boolean).join(', ') : name !== result.name ? result.name : ''}</div>
                                         </div>
                                         <div className="search-result-badge">{typeLabel}</div>
-                                    </motion.div>
+                                    </m.div>
                                 );
                             })}
                         </div>
                     )}
                     </div>
-                </motion.div>
+                </m.div>
             )}
         </AnimatePresence>
     );

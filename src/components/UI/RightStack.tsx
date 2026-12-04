@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
-import { motion, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
+import { m, animate, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
 import { LiquidGlass, PAD, PRESS_GROW, RIM } from './LiquidSurface';
 import { springs } from '../../utils/animations';
 import { columnNeckPath, swellPath, ROW } from '../../utils/liquid';
@@ -142,7 +142,7 @@ const RightStack = ({ translations, visible, phone, covered, onZoomIn, onZoomOut
     ];
 
     return (
-        <motion.div
+        <m.div
             ref={box}
             className="bottom-right-stack fades"
             style={{ height }}
@@ -156,7 +156,7 @@ const RightStack = ({ translations, visible, phone, covered, onZoomIn, onZoomOut
                     {buttons}
                 </StackGroup>
             ))}
-        </motion.div>
+        </m.div>
     );
 };
 
@@ -164,7 +164,7 @@ const RightStack = ({ translations, visible, phone, covered, onZoomIn, onZoomOut
 const StackGroup = ({ index, top, bottom, shown, touchable, children }: { index: number; top: MotionValue<number>; bottom: MotionValue<number>; shown: boolean; touchable: boolean; children: ReactNode }) => {
     const height = useTransform([top, bottom], ([y0, y1]: number[]) => y1 - y0);
     return (
-        <motion.div
+        <m.div
             data-capsule={index}
             className="control-group"
             style={{ y: top, height, pointerEvents: shown && touchable ? 'auto' : 'none' }}
@@ -173,7 +173,7 @@ const StackGroup = ({ index, top, bottom, shown, touchable, children }: { index:
             transition={{ duration: shown ? 0.25 : 0.15, delay: shown ? 0.15 : 0 }}
         >
             {children}
-        </motion.div>
+        </m.div>
     );
 };
 

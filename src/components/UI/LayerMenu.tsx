@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, animate, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
+import { m, AnimatePresence, animate, useMotionValue, useTransform } from 'framer-motion';
 import { Icon } from './icons';
 import './LayerMenu.css';
 import { springs, stagger } from '../../utils/animations';
@@ -39,7 +39,7 @@ const Toggle = ({ label, isOn, onToggle }: { label: string; isOn: boolean; onTog
         if (Math.abs(travelled) < SWIPE_PX || travelled > 0 !== isOn) onToggle();
     };
     return (
-        <motion.button
+        <m.button
             variants={stagger.child}
             type="button"
             role="switch"
@@ -50,11 +50,15 @@ const Toggle = ({ label, isOn, onToggle }: { label: string; isOn: boolean; onTog
         >
             <span className="toggle-label">{label}</span>
             <span className="toggle-switch"><span className="toggle-handle" /></span>
-        </motion.button>
+        </m.button>
     );
 };
 
 const FLICK_PX_PER_S = 300;
+/** how far a press on the thumb moves before it is a drag */
+const DRAG_START = 3;
+/** the stretch of a drag its release speed is measured over */
+const VELOCITY_WINDOW_MS = 100;
 
 /** Political | Satellite. Tap a side, or drag or flick the white thumb. A drag also ends in a click on
  *  whichever side it was released over, which asks for the same style the drag does. */
@@ -64,7 +68,8 @@ const StyleSwitch = ({ active, labels, onChange }: { active: MapStyleId; labels:
     // thumb position in segments (0 = first); the thumb is one segment wide, so 100% of itself is one step
     const position = useMotionValue(index);
     const x = useTransform(position, value => `${value * 100}%`);
-    const drag = useRef<{ from: number } | null>(null);
+    // a press on the thumb; it becomes a drag once it has moved DRAG_START px, so a tap stays a tap
+    const drag = useRef<{ pointer: number; from: number; startX: number; dragging: boolean; samples: { x: number; t: number }[] } | null>(null);
 
     useEffect(() => {
         const controls = animate(position, index, springs.soft);
@@ -72,34 +77,58 @@ const StyleSwitch = ({ active, labels, onChange }: { active: MapStyleId; labels:
     }, [index, position]);
 
     const step = () => (track.current?.clientWidth ?? 1) / STYLE_IDS.length;
-    const onPanStart = (event: PointerEvent) => {
+    const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
         const left = track.current?.getBoundingClientRect().left ?? 0;
         // only a drag that starts on the thumb moves it
-        if (Math.floor((event.clientX - left) / step()) === index) drag.current = { from: index };
+        if (drag.current || Math.floor((event.clientX - left) / step()) !== index) return;
+        drag.current = { pointer: event.pointerId, from: index, startX: event.clientX, dragging: false, samples: [{ x: event.clientX, t: event.timeStamp }] };
     };
-    const onPan = (_: PointerEvent, info: PanInfo) => {
-        if (drag.current) position.set(Math.min(STYLE_IDS.length - 1, Math.max(0, drag.current.from + info.offset.x / step())));
+    const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+        const press = drag.current;
+        if (!press || press.pointer !== event.pointerId) return;
+        const offset = event.clientX - press.startX;
+        if (!press.dragging) {
+            if (Math.abs(offset) < DRAG_START) return;
+            press.dragging = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        press.samples.push({ x: event.clientX, t: event.timeStamp });
+        while (press.samples.length > 2 && event.timeStamp - press.samples[0].t > VELOCITY_WINDOW_MS) press.samples.shift();
+        position.set(Math.min(STYLE_IDS.length - 1, Math.max(0, press.from + offset / step())));
     };
-    const onPanEnd = (_: PointerEvent, info: PanInfo) => {
-        if (!drag.current) return;
+    const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+        const press = drag.current;
+        if (!press || press.pointer !== event.pointerId) return;
         drag.current = null;
-        const flick = Math.abs(info.velocity.x) > FLICK_PX_PER_S ? Math.sign(info.velocity.x) * 0.5 : 0;
+        if (!press.dragging) return;
+        // px/s over the last moments of the drag, as a flick is judged
+        const [first, last] = [press.samples[0], press.samples[press.samples.length - 1]];
+        const velocity = last.t > first.t ? (last.x - first.x) / (last.t - first.t) * 1000 : 0;
+        const flick = Math.abs(velocity) > FLICK_PX_PER_S ? Math.sign(velocity) * 0.5 : 0;
         const next = Math.min(STYLE_IDS.length - 1, Math.max(0, Math.round(position.get() + flick)));
         if (next === index) animate(position, index, springs.soft);
         else onChange(STYLE_IDS[next]);
     };
 
     return (
-        <motion.div variants={stagger.child} className="segmented-control" role="tablist" onPanStart={onPanStart} onPan={onPan} onPanEnd={onPanEnd}>
+        <m.div
+            variants={stagger.child}
+            className="segmented-control"
+            role="tablist"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+        >
             <div ref={track} className="segment-track">
-                <motion.div className="active-pill-bg" style={{ x, width: `${100 / STYLE_IDS.length}%` }} />
+                <m.div className="active-pill-bg" style={{ x, width: `${100 / STYLE_IDS.length}%` }} />
                 {STYLE_IDS.map(id => (
                     <button key={id} type="button" role="tab" aria-selected={active === id} className="segment-item" onClick={() => onChange(id)}>
                         {labels[id]}
                     </button>
                 ))}
             </div>
-        </motion.div>
+        </m.div>
     );
 };
 
@@ -172,14 +201,14 @@ const RegionPopout = ({ open, onOpenChange, label, options, selected, onChoose }
             {place && createPortal(
                 <AnimatePresence>
                     {open && (
-                        <motion.div
+                        <m.div
                             ref={menu}
                             className="region-popout"
                             initial={{ ...place.from }}
                             animate={{ ...place.to, transition: springs.liquid }}
                             exit={{ ...place.from, transition: { ...springs.snappy, bounce: 0 } }}
                         >
-                            <motion.div
+                            <m.div
                                 className="region-popout-list"
                                 role="listbox"
                                 style={{ width: place.to.width, height: place.to.height }}
@@ -200,8 +229,8 @@ const RegionPopout = ({ open, onOpenChange, label, options, selected, onChoose }
                                         {selected === country.code && <Icon name="check" size={16} />}
                                     </button>
                                 ))}
-                            </motion.div>
-                        </motion.div>
+                            </m.div>
+                        </m.div>
                     )}
                 </AnimatePresence>,
                 place.host
@@ -229,7 +258,7 @@ const LayerMenu = ({
     const options = selectedName ? [{ code: null, name: t.none }, ...countries] : countries;
 
     return (
-        <motion.div className="layer-menu-container" variants={stagger.parent} initial="initial" animate="animate">
+        <m.div className="layer-menu-container" variants={stagger.parent} initial="initial" animate="animate">
             <StyleSwitch active={activeLayer} labels={translations.layers} onChange={onLayerChange} />
 
             <div className="glass-divider" />
@@ -245,7 +274,7 @@ const LayerMenu = ({
 
             <div className="glass-divider" />
 
-            <motion.div variants={stagger.child} className="dropdown-section">
+            <m.div variants={stagger.child} className="dropdown-section">
                 <span className="section-label">{t.administrativeRegions}</span>
                 <RegionPopout
                     open={dropdownOpen}
@@ -255,8 +284,8 @@ const LayerMenu = ({
                     selected={selectedAdminCountry}
                     onChoose={choose}
                 />
-            </motion.div>
-        </motion.div>
+            </m.div>
+        </m.div>
     );
 };
 
