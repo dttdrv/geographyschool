@@ -68,13 +68,13 @@
 }
 
 .top-bar-shadow {
-    fill: rgba(15, 16, 32, 0.2);
+    fill: rgb(15 16 32 / calc(0.2 * var(--fade, 1)));
     filter: blur(10px);
     translate: 0 8px;
 }
 
 .top-bar-edge {
-    fill: rgba(255, 255, 255, 0.8);
+    fill: rgb(255 255 255 / calc(0.8 * var(--fade, 1)));
 }
 
 /* each pill's content rides on its part of the outline */
@@ -141,10 +141,11 @@
 /* A part that holds glass is never faded or moved as a whole. Opacity below 1 on a parent makes it the glass's
    backdrop root, so the glass blurred nothing until the fade ended; a transform animating on a parent left Chrome's
    clip of the blur in a stale space (crbug 40743317, 401816608), the glass a stroke inside its rim. So the part drives
-   --fade, and each piece applies it to itself, no piece holding another: the glass, its shadow and rim fade in place,
-   the contents also grow in. */
-.fades .liquid-surface > *,
-.fades .top-bar > :not(.top-bar-search, .top-bar-lang) {
+   --fade, and each piece applies it to itself, no piece holding another: the glass fades in place, the contents also
+   grow in. The shadows and rims fade through their colours instead: an opacity animated on the rim's filtered SVG left
+   Chrome showing a stale copy of it, a pressed rim around the glass long after it was let go. */
+.fades .liquid-glass,
+.fades .top-bar-glass {
     opacity: var(--fade, 1);
 }
 
@@ -170,14 +171,14 @@
 }
 
 .liquid-shadow {
-    fill: rgba(15, 16, 32, 0.2);
+    fill: rgb(15 16 32 / calc(0.2 * var(--fade, 1)));
     filter: blur(10px);
     translate: 0 8px;
 }
 
 .liquid-edge {
     fill: none;
-    stroke: rgba(255, 255, 255, 0.8);
+    stroke: rgb(255 255 255 / calc(0.8 * var(--fade, 1)));
     stroke-width: 2px;
 }
 
