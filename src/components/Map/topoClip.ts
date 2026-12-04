@@ -1,5 +1,5 @@
 import { addProtocol, type AddProtocolAction } from 'maplibre-gl';
-import { TOPO_MAPS, TOPO_CLIP_PROTOCOL } from './mapStyles.ts';
+import { TOPO_MAPS, TOPO_CLIP_PROTOCOL } from './mapMeta.ts';
 import { TOPO_MASKS, TOPO_MASK_GRID_ZOOM } from './topoMasks.ts';
 
 // The tiles of each TOPO_MAPS map cut at its country's land borders (masks from scripts/buildTopoMasks.mjs), as
@@ -99,9 +99,14 @@ const load: AddProtocolAction = async (params, abortController) => {
     const image = await createImageBitmap(await response.blob());
     canvas ??= document.createElement('canvas');
     const { width, height } = image;
-    canvas.width = width;
-    canvas.height = height;
     const ctx = canvas.getContext('2d')!;
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(0, 0, width, height);
+    }
     ctx.drawImage(image, 0, 0);
     image.close();
     const path = new Path2D();

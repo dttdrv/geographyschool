@@ -1,22 +1,21 @@
-import { Map as MapLibre, Marker, Popup, setWorkerUrl, type GeoJSONSource, type Source, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
+import { Map as MapLibre, Marker, Popup, setWorkerUrl, type GeoJSONSource, type Source, type StyleSpecification, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import './maplibre-core.css';
 import type { Feature, FeatureCollection } from 'geojson';
+import { TOPO_MAPS, type MapLanguage, type MapStyleId } from './mapMeta';
 import {
-    mapStyle, textField, INK, FEATURE_LAYER_IDS,
+    mapStyle, buildGraticule, textField, INK, FEATURE_LAYER_IDS,
     TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
     TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_LAYER, BUILDING_3D_BEFORE, BUILDING_3D_STYLE,
     BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID, IMAGERY_DETAIL,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
-    TOPO_MAPS, NATIONAL_TOPO_FROM, type MapLanguage, type MapStyleId
-} from './mapStyles';
-import { TOPO_MASKS, TOPO_MASK_GRID_ZOOM } from './topoMasks';
+    NATIONAL_TOPO_FROM
+} from './mapStyleDef';
 import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
-import { publishCoords } from '../../utils/coords';
-import { starfieldUrl } from './starfield';
-import { ensurePmtilesProtocol } from './pmtilesProtocol';
-import { registerTopoClip } from './topoClip';
-import { createSatelliteBuildings } from './satelliteBuildings';
+import { hasCoordsSubscriber, publishCoords } from '../../utils/coords';
+import { registerOmtProtocol, warmOmtRemote } from './omtProtocol';
+import { installPrewarmedWorkerHandoff } from './prewarm';
+import type { createSatelliteBuildings } from './satelliteBuildings';
 import { setSearchView } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
@@ -25,6 +24,7 @@ setWorkerUrl(workerUrl);
 export type MapTool = 'marker' | 'measure-distance' | null;
 
 export interface MapCallbacks {
+    initialLang?: MapLanguage;
     onLoad: () => void;
     onMeasure: (measurement: string) => void;
     /** a tool finished on its own: the marker was placed, the second ruler point was set */
@@ -138,17 +138,37 @@ const div = (className: string, html = '') => {
     return el;
 };
 
+function styleForLanguage(lang: MapLanguage): StyleSpecification {
+    if (lang === 'en') return mapStyle;
+    const labelSet = new Set(LABEL_LAYER_IDS);
+    const field = textField(lang);
+    return {
+        ...mapStyle,
+        layers: mapStyle.layers.map(layer => (
+            layer.type === 'symbol' && labelSet.has(layer.id)
+                ? { ...layer, layout: { ...layer.layout, 'text-field': field } }
+                : layer
+        )),
+    };
+}
+
 /** Owns the map and everything drawn on it. React only tells it what state to show. */
 export function createMapController(container: HTMLElement, callbacks: MapCallbacks) {
-    registerTopoClip();
+    installPrewarmedWorkerHandoff();
+    registerOmtProtocol();
+    let destroyed = false;
+    const initialLang: MapLanguage = callbacks.initialLang ?? 'en';
     const map = new MapLibre({
         container,
-        style: mapStyle,
+        style: styleForLanguage(initialLang),
         center: [20, 50], // Europe
         zoom: 2.6,
         minZoom: 1.2,
         maxZoom: 18,
         attributionControl: false, // credited in the UI, see ATTRIBUTION
+        // style is validated by tests/mapStyles.test.ts; skipping runtime schema checks speeds up boot
+        validateStyle: import.meta.env.DEV,
+        refreshExpiredTiles: false,
         // the 2D maps stay north-up and flat: turning and tilting are for the 3D terrain view only
         // (pitchWithRotate stays enabled in the handler so dragRotate.enable() also enables pitch in 3D)
         dragRotate: false,
@@ -166,10 +186,14 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
     let basemap: MapStyleId = 'political';
     let labelsVisible = true;
+    let bordersVisible = true;
+    let graticuleVisible = false;
+    let adminCountry: string | null = null;
     let terrain3dRequested = false;
     let terrain3dActive = false;
     let terrainEpoch = 0;
     let globe = false;
+    let graticulePopulated = false;
     let stars: Promise<void> | null = null;
     // the stars drift against the turning globe, a little, for depth
     const driftStars = () => {
@@ -179,7 +203,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         container.style.setProperty('--sky-y', `${(lat * 3).toFixed(1)}px`);
     };
     map.on('move', driftStars);
-    let lang: MapLanguage = 'en';
+    let lang: MapLanguage = initialLang;
     let tool: MapTool = null;
     const timers = new Map<string, number>();
 
@@ -208,15 +232,31 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         setVisible(ADMIN_LABEL_LAYER_ID, labelsVisible);
     };
 
-    // the Overture buildings join the style the first time 3D is turned on, so 2D never fetches their archive
+    // the Overture buildings and pmtiles protocol join lazily the first time 3D is turned on
     let roofs: ReturnType<typeof createSatelliteBuildings> | null = null;
+    let buildingsLoading: Promise<void> | null = null;
     const ensureBuildings = () => {
-        if (map.getSource(BUILDINGS_SOURCE_ID)) return;
-        ensurePmtilesProtocol();
-        map.addSource(BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE);
-        map.addLayer(BUILDING_3D_LAYER, BUILDING_3D_BEFORE);
-        // on satellite each building takes the colour of the photo under it
-        roofs = createSatelliteBuildings(map, { source: BUILDINGS_SOURCE_ID, layerIds: [BUILDING_3D_LAYER_ID], imageryTileUrl: IMAGERY_DETAIL, minZoom: 14 });
+        if (map.getSource(BUILDINGS_SOURCE_ID)) {
+            syncBuilding3DStyle();
+            setVisible(BUILDING_3D_LAYER_ID, terrain3dActive);
+            return;
+        }
+        buildingsLoading ??= Promise.all([
+            import('./pmtilesProtocol'),
+            import('./satelliteBuildings')
+        ]).then(([{ ensurePmtilesProtocol }, { createSatelliteBuildings }]) => {
+            if (destroyed || map.getSource(BUILDINGS_SOURCE_ID)) return;
+            ensurePmtilesProtocol();
+            map.addSource(BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE);
+            map.addLayer(BUILDING_3D_LAYER, BUILDING_3D_BEFORE);
+            // on satellite each building takes the colour of the photo under it
+            roofs = createSatelliteBuildings(map, { source: BUILDINGS_SOURCE_ID, layerIds: [BUILDING_3D_LAYER_ID], imageryTileUrl: IMAGERY_DETAIL, minZoom: 14 });
+            syncBuilding3DStyle();
+            setVisible(BUILDING_3D_LAYER_ID, terrain3dActive);
+        }).catch(error => {
+            buildingsLoading = null;
+            console.error('[map] buildings:', error);
+        });
     };
 
     const syncBuilding3DStyle = () => {
@@ -253,8 +293,6 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             map.keyboard.enableRotation();
             map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: TERRAIN_EXAGGERATION });
             ensureBuildings();
-            syncBuilding3DStyle();
-            setVisible(BUILDING_3D_LAYER_ID, true);
             map.easeTo({ pitch: Math.max(map.getPitch(), TERRAIN_DEFAULT_PITCH), duration: TERRAIN_EASE_MS, easing: t => 1 - (1 - t) ** 3 });
         } else {
             map.dragRotate.disable();
@@ -277,25 +315,46 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
     // ---------- cursor readout ----------
     let cursor: Point | null = null;
-    const publish = () => {
+    const publish = (force = false) => {
+        if (!force && !hasCoordsSubscriber()) return;
         const at = (cursor ? map.unproject(cursor) : map.getCenter()).wrap();
         publishCoords({ lat: at.lat, lng: at.lng, zoom: map.getZoom() });
     };
-    map.on('move', publish);
+    map.on('move', () => publish(false));
     map.on('moveend', () => {
+        publish(true);
         const center = map.getCenter();
-        setSearchView(center.lat, center.lng, map.getZoom());
+        const zoom = map.getZoom();
+        if (zoom >= 3.8) warmOmtRemote();
+        setSearchView(center.lat, center.lng, zoom);
         publishTopoMaps();
     });
 
     // ---------- the official topographic maps in view, for their credits ----------
-    // each map's area as the zoom-7 tiles its parts touch (the index its tiles are cut by)
-    const topoCells = Object.keys(TOPO_MAPS).map(code => [code, TOPO_MASKS[code].grid.map(cell => cell.split('/').map(Number))] as const);
+    // topoClip + topoMasks (~27 KB unmin) load lazily the first time topographic basemap is selected
+    let topoCells: (readonly [string, number[][]])[] | null = null;
+    let topoGridZoom = 7;
+    let topoReady: Promise<void> | null = null;
+    const ensureTopoReady = (): Promise<void> => {
+        topoReady ??= Promise.all([
+            import('./topoClip'),
+            import('./topoMasks')
+        ]).then(([{ registerTopoClip }, { TOPO_MASKS, TOPO_MASK_GRID_ZOOM }]) => {
+            if (destroyed) return;
+            registerTopoClip();
+            topoGridZoom = TOPO_MASK_GRID_ZOOM;
+            topoCells = Object.keys(TOPO_MAPS).map(code => [code, TOPO_MASKS[code].grid.map(cell => cell.split('/').map(Number))] as const);
+        }).catch(error => {
+            topoReady = null;
+            console.error('[map] topo:', error);
+        });
+        return topoReady;
+    };
     let topoInView = '';
     const publishTopoMaps = () => {
         const codes: string[] = [];
-        if (basemap === 'topographic' && map.getZoom() >= NATIONAL_TOPO_FROM) {
-            const view = map.getBounds(), n = 2 ** TOPO_MASK_GRID_ZOOM;
+        if (basemap === 'topographic' && topoCells && map.getZoom() >= NATIONAL_TOPO_FROM) {
+            const view = map.getBounds(), n = 2 ** topoGridZoom;
             const tileX = (lng: number) => Math.floor((lng + 180) / 360 * n);
             const tileY = (lat: number) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
             const [x0, x1, y0, y1] = [tileX(view.getWest()), tileX(view.getEast()), tileY(view.getNorth()), tileY(view.getSouth())];
@@ -367,11 +426,13 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
     let frame = 0;
     map.on('mousemove', event => {
         cursor = event.point;
+        const measuring = tool === 'measure-distance' && ruler.points.length === 1;
+        if (!measuring && !hasCoordsSubscriber()) return;
         const at: LngLat = [event.lngLat.lng, event.lngLat.lat];
         if (frame) return;
         frame = requestAnimationFrame(() => {
             frame = 0;
-            publish();
+            publish(false);
             if (tool === 'measure-distance' && ruler.points.length === 1) {
                 ruler.hover = at;
                 drawRuler();
@@ -496,7 +557,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         const omt: Source | undefined = map.getSource('omt');
         if (omt) omt.roundZoom = true;
         callbacks.onLoad();
-        publish();
+        publish(true);
         map.easeTo({ zoom: 3.5, duration: 2400, easing: t => 1 - (1 - t) ** 4 });
     });
 
@@ -508,6 +569,8 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         clearMeasurement: () => setTool(null),
 
         setBasemap(id: MapStyleId) {
+            if (id === basemap) return;
+            const prev = basemap;
             basemap = id;
             publishTopoMaps();
             const satellite = id === 'satellite';
@@ -516,8 +579,8 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             syncTerrain3D();
             syncBuilding3DStyle();
             syncLabels();
-            // stop topographic raster requests immediately outside topographic
-            if (!topographic) {
+            // stop topographic raster requests immediately when leaving topographic
+            if (prev === 'topographic' && !topographic) {
                 TOPO_RASTER_LAYER_IDS.forEach(layer => {
                     setVisible(layer, false);
                     map.setPaintProperty(layer, 'raster-opacity', 0);
@@ -530,15 +593,25 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
                 FEATURE_LAYER_IDS.forEach(layer => setVisible(layer, true));
                 if (topographic) {
                     TOPO_OVERVIEW_LAYER_IDS.forEach(layer => setVisible(layer, true));
-                    TOPO_RASTER_LAYERS.forEach(([layer, opacity]) => {
-                        setVisible(layer, true);
-                        map.setPaintProperty(layer, 'raster-opacity', opacity);
+                    // worldwide OpenTopoMap does not need topoclip://; national clipped sheets join once topoClip loads
+                    const [otm, ...national] = TOPO_RASTER_LAYERS;
+                    setVisible(otm[0], true);
+                    map.setPaintProperty(otm[0], 'raster-opacity', otm[1]);
+                    void ensureTopoReady().then(() => {
+                        if (destroyed || basemap !== 'topographic') return;
+                        national.forEach(([layer, opacity]) => {
+                            setVisible(layer, true);
+                            map.setPaintProperty(layer, 'raster-opacity', opacity);
+                        });
+                        publishTopoMaps();
                     });
                 }
             }
-            SATELLITE_LAYERS.forEach(([layer, opacity]) => map.setPaintProperty(layer, 'raster-opacity', satellite ? opacity : 0));
+            if (satellite || prev === 'satellite') {
+                SATELLITE_LAYERS.forEach(([layer, opacity]) => map.setPaintProperty(layer, 'raster-opacity', satellite ? opacity : 0));
+            }
             // keep topo overview opaque underneath while satellite fades over it; crossfade between political and topo
-            if (!satellite) {
+            if (!satellite && (topographic || prev === 'topographic')) {
                 map.setPaintProperty('topo-relief', 'color-relief-opacity', topographic ? TOPO_RELIEF_OPACITY : 0);
                 map.setPaintProperty('topo-hillshade', 'hillshade-exaggeration', topographic ? TOPO_HILLSHADE_EXAGGERATION : 0);
             }
@@ -569,22 +642,32 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
         /** 3D terrain relief, extruded buildings, and pitched/rotatable camera on any basemap */
         setTerrain3D(on: boolean) {
+            if (on === terrain3dRequested) return;
             terrain3dRequested = on;
             syncTerrain3D();
         },
 
         setLabels(on: boolean) {
+            if (on === labelsVisible) return;
             labelsVisible = on;
             syncLabels();
         },
 
         setBorders(on: boolean) {
+            if (on === bordersVisible) return;
+            bordersVisible = on;
             fadeLine('border-state', 0.55, on);
             fadeLine('border-country', 0.75, on);
             fadeLine('border-disputed', 0.75, on);
         },
 
         setGraticule(on: boolean) {
+            if (on === graticuleVisible) return;
+            graticuleVisible = on;
+            if (on && !graticulePopulated) {
+                graticulePopulated = true;
+                map.getSource<GeoJSONSource>('graticule')?.setData(buildGraticule());
+            }
             fadeLine('graticule-line', 0.35, on);
             setVisible('graticule-label', on);
         },
@@ -592,10 +675,13 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         /** first-level regions of one country (ISO 3166-1 alpha-3), from geoBoundaries via scripts/buildAdmin1.mjs */
         setAdminCountry(code: string | null) {
             const valid = code && ISO_ALPHA3.test(code) ? code : null;
+            if (valid === adminCountry) return;
+            adminCountry = valid;
             map.getSource<GeoJSONSource>('admin')?.setData(valid ? `/data/admin1/${valid}.json` : EMPTY);
         },
 
         setLanguage(next: MapLanguage) {
+            if (next === lang) return;
             lang = next;
             LABEL_LAYER_IDS.forEach(layer => map.setLayoutProperty(layer, 'text-field', textField(next)));
             if (ruler.points.length) drawRuler();
@@ -610,14 +696,15 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
         /** the world as a globe in space, or flat (Mercator) */
         setGlobe(on: boolean) {
+            if (on === globe) return;
             globe = on;
             map.setProjection({ type: on ? 'globe' : 'mercator' });
             applySky();
             container.classList.toggle('is-globe', on);
             if (on && !stars) {
-                stars = starfieldUrl().then(
-                    url => container.style.setProperty('--stars', `url(${url})`),
-                    error => console.error('[map] stars:', error)
+                stars = import('./starfield').then(({ starfieldUrl }) => starfieldUrl()).then(
+                    url => { if (!destroyed) container.style.setProperty('--stars', `url(${url})`); },
+                    error => { stars = null; console.error('[map] stars:', error); }
                 );
             }
             driftStars();
@@ -671,6 +758,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         }),
 
         destroy() {
+            destroyed = true;
             roofs?.destroy();
             cancelAnimationFrame(frame);
             rulerMarker.remove();

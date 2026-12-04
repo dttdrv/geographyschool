@@ -2,6 +2,7 @@
 // FlexSearch index over the bundled GeoNames extracts. Runs in a worker, see searchEngine.ts.
 import FlexSearch from 'flexsearch';
 import type { GeoLocation, SearchRequest, SearchResponse, SearchResult } from './searchEngine';
+import { editDistanceWithin, looseMatch } from './searchMath';
 
 /** a place as scripts/compactPlaces.cjs writes it: name, lat * 1e4, lng * 1e4, population, the rest */
 type PlaceRow = [string, number, number, number, { a?: string; bg?: string; it?: string; alt?: string[]; cap?: 1 }?];
@@ -13,6 +14,8 @@ const post = (message: SearchResponse) => self.postMessage(message);
 
 const index = new FlexSearch.Index({ tokenize: 'forward', resolution: 7, cache: 100 });
 const geoData: GeoLocation[] = [];
+// pre-lowercased names parallel to geoData so typo scans allocate zero arrays or strings
+const geoLowerNames: string[][] = [];
 // several index entries (one per name) point at one place
 const entryToPlace: number[] = [];
 const loadedCountries = new Set<string>();
@@ -148,39 +151,51 @@ const SMALL = new Set<GeoLocation['type']>(['town', 'village']);
 
 const namesOf = (loc: GeoLocation) => [loc.name, loc.nameAlt, loc.nameBg, loc.nameIt, ...(loc.alternateNames ?? [])].filter(Boolean) as string[];
 
+// the curated capitals, by country: the GeoNames row of the same capital is merged into them
+const capitals = new Map<string, { loc: GeoLocation; placeIndex: number }>();
+
 function indexLocations(locations: GeoLocation[]) {
     for (const loc of locations) {
         const place = geoData.push(loc) - 1;
-        for (const name of namesOf(loc)) {
+        const names = namesOf(loc);
+        geoLowerNames.push(names.map(n => n.toLowerCase()));
+        if (loc.type === 'capital' && loc.countryCode && !capitals.has(loc.countryCode)) {
+            capitals.set(loc.countryCode, { loc, placeIndex: place });
+        }
+        for (const name of names) {
             index.add(entryToPlace.length, name);
             entryToPlace.push(place);
         }
     }
 }
 
-// the curated capitals, by country: the GeoNames row of the same capital is merged into them
-const capitals = new Map<string, GeoLocation>();
+const INDEX_CHUNK = 2500;
+const yieldWorker = () => new Promise<void>(resolve => self.setTimeout(resolve, 0));
 
-function indexPlaceFile(file: PlaceFile, source: string) {
-    const fresh: GeoLocation[] = [];
+async function indexPlaceFile(file: PlaceFile, source: string) {
+    let processed = 0;
     for (const [country, rows] of Object.entries(file)) {
-        rows.forEach(([name, lat, lng, population, extra = {}], i) => {
+        for (let i = 0; i < rows.length; i++) {
+            const [name, lat, lng, population, extra = {}] = rows[i];
             // GeoNames keeps places that no longer exist as "(former) ...": nothing to find on today's map
-            if (name.startsWith('(')) return;
-            const known = extra.cap ? capitals.get(country) : undefined;
-            if (known) {
+            if (name.startsWith('(')) continue;
+            const knownEntry = extra.cap ? capitals.get(country) : undefined;
+            if (knownEntry) {
+                const { loc: known, placeIndex } = knownEntry;
                 // already indexed under its English name: only the names it lacked are added
                 capitals.delete(country);
-                const added = [extra.bg, extra.it, name].filter(n => n && !namesOf(known).includes(n)) as string[];
+                const existing = namesOf(known);
+                const added = [extra.bg, extra.it, name].filter(n => n && !existing.includes(n)) as string[];
                 known.nameBg ??= extra.bg;
                 known.nameIt ??= extra.it;
                 for (const n of added) {
                     index.add(entryToPlace.length, n);
-                    entryToPlace.push(geoData.indexOf(known));
+                    entryToPlace.push(placeIndex);
+                    geoLowerNames[placeIndex].push(n.toLowerCase());
                 }
-                return;
+                continue;
             }
-            fresh.push({
+            const loc: GeoLocation = {
                 id: `${source}:${country}:${i}`,
                 name,
                 nameAlt: extra.a,
@@ -193,10 +208,18 @@ function indexPlaceFile(file: PlaceFile, source: string) {
                 lng: lng / 1e4,
                 population,
                 zoom: population > 100000 ? 10 : population > 10000 ? 12 : population > 1000 ? 14 : 15
-            });
-        });
+            };
+            const place = geoData.push(loc) - 1;
+            const names = namesOf(loc);
+            geoLowerNames.push(names.map(n => n.toLowerCase()));
+            for (const n of names) {
+                index.add(entryToPlace.length, n);
+                entryToPlace.push(place);
+            }
+            // yield periodically so user keystrokes arriving during major.json indexing are answered promptly
+            if (++processed % INDEX_CHUNK === 0) await yieldWorker();
+        }
     }
-    indexLocations(fresh);
 }
 
 /** every country, named by the browser in each language; the curated ones keep their aliases ("USA") */
@@ -242,7 +265,8 @@ async function loadCountryInView(): Promise<boolean> {
         const base = `/data/villages/${code.toLowerCase()}`;
         const urls = chunks > 1 ? Array.from({ length: chunks }, (_, i) => `${base}-${i + 1}.json`) : [`${base}.json`];
         try {
-            (await Promise.all(urls.map(url => fetchJson<PlaceFile>(url)))).forEach((file, i) => indexPlaceFile(file, `${code}${i}`));
+            const files = await Promise.all(urls.map(url => fetchJson<PlaceFile>(url)));
+            for (let i = 0; i < files.length; i++) await indexPlaceFile(files[i], `${code}${i}`);
             grew = true;
         } catch (error) {
             console.warn(`[search] could not load places for ${code}:`, error);
@@ -289,7 +313,7 @@ function distinct(sorted: SearchResult[], limit: number): SearchResult[] {
             if (Math.abs(other.loc.lat - loc.lat) >= reach || Math.abs(other.loc.lng - loc.lng) >= reach) return false;
             // one name in common, or two spellings of one name for one kind of place ("Sofia", "Sofiya";
             // but the street "Graf Ignatiev" is not the village "Graf Ignatievo")
-            return keys.some(key => other.keys.some(k => k === key || (other.loc.type === loc.type && key.length >= 5 && editDistance(key, k) <= 1)));
+            return keys.some(key => other.keys.some(k => k === key || (other.loc.type === loc.type && key.length >= 5 && editDistanceWithin(key, k, k.length, 1) <= 1)));
         });
         if (twin) continue;
         kept.push({ loc, keys });
@@ -308,34 +332,6 @@ function placeKey(name: string): string {
         .split(/[^\p{L}\p{N}]+/u).filter(word => word && !UNIT_WORDS.has(word)).join('');
 }
 
-// below this a typo is no likelier than a coincidence ("rim" is inside "Grimsby")
-const MIN_LOOSE_LENGTH = 4;
-
-/** edits (a letter wrong, missing, extra, or two swapped) that turn a into b */
-function editDistance(a: string, b: string): number {
-    let twoBack: number[] = [];
-    let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-        const row = [i];
-        for (let j = 1; j <= b.length; j++) {
-            const same = a[i - 1] === b[j - 1];
-            row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (same ? 0 : 1));
-            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], twoBack[j - 2] + 1);
-        }
-        twoBack = previous;
-        previous = row;
-    }
-    return previous[b.length];
-}
-
-/** the query inside the name, or the start of the name typed with at most maxDist mistakes */
-function looseMatch(query: string, target: string, maxDist: number): boolean {
-    if (query.length < MIN_LOOSE_LENGTH) return false;
-    if (target.includes(query)) return true;
-    // a missing or extra letter makes the typed start one shorter or longer than the real one
-    return [0, 1, -1].some(extra => editDistance(query, target.slice(0, query.length + extra)) <= maxDist);
-}
-
 function search(rawQuery: string, limit: number): SearchResult[] {
     const query = rawQuery.toLowerCase().trim();
     if (!query) return [];
@@ -345,9 +341,15 @@ function search(rawQuery: string, limit: number): SearchResult[] {
     const ids = new Set(results.map(r => r.id));
     const maxDist = query.length < 8 ? 1 : 2;
     const loose: SearchResult[] = [];
-    for (const loc of geoData) {
+    for (let i = 0; i < geoData.length; i++) {
+        const loc = geoData[i];
         if (ids.has(loc.id)) continue;
-        if (namesOf(loc).some(name => looseMatch(query, name.toLowerCase(), maxDist))) {
+        const lowerNames = geoLowerNames[i];
+        let matched = false;
+        for (let j = 0; j < lowerNames.length; j++) {
+            if (looseMatch(query, lowerNames[j], maxDist)) { matched = true; break; }
+        }
+        if (matched) {
             loose.push({ ...loc, score: TYPE_SCORES[loc.type] + (loc.population ? Math.log10(loc.population) : 0) });
             // the curated places and the cities come first in geoData, so an early stop keeps the important ones
             if (loose.length >= limit * 6) break;
@@ -371,13 +373,14 @@ self.onmessage = (event: MessageEvent<SearchRequest>) => {
 };
 
 (async () => {
-    // without the bounding boxes search still works, it just never adds villages on demand
-    countryBboxes = await fetchJson<Record<string, number[]>>('/data/villages/_bboxes.json').catch(() => ({}));
-    const [curated, countries, capitalRows] = await Promise.all([
+    // fetch all four boot files in one round trip instead of waiting for _bboxes.json first
+    const [bboxes, curated, countries, capitalRows] = await Promise.all([
+        fetchJson<Record<string, number[]>>('/data/villages/_bboxes.json').catch(() => ({})),
         fetchJson<GeoLocation[]>('/data/geoData.json'),
         fetchJson<CountryRow[]>('/data/countryIndex.json'),
         fetchJson<CapitalRow[]>('/data/capitals.json')
     ]);
+    countryBboxes = bboxes;
     // the curated list has the capitals a class asks for first; Natural Earth fills in the rest of the world
     const curatedCapitals = new Set(curated.filter(loc => loc.type === 'capital').map(loc => loc.countryCode));
     const otherCapitals = capitalRows.filter(row => !curatedCapitals.has(row.code)).map((row): GeoLocation => ({
@@ -391,16 +394,21 @@ self.onmessage = (event: MessageEvent<SearchRequest>) => {
         population: row.pop,
         zoom: 11
     }));
-    // first capital of each country: where the GeoNames row of that capital will be merged
-    for (const loc of [...curated, ...otherCapitals]) {
-        if (loc.type === 'capital' && loc.countryCode && !capitals.has(loc.countryCode)) capitals.set(loc.countryCode, loc);
-    }
     indexLocations([...curated, ...otherCapitals, ...indexCountries(curated, countries)]);
     post({ type: 'ready' });
-    // the larger tiers arrive after search is already usable
-    for (const [url, country] of [['/data/cities/major.json', null], ['/data/villages/bg.json', 'BG']] as const) {
+    // kick off both larger tiers in parallel, indexing each in non-blocking chunks as it arrives
+    const tiers = [
+        ['/data/cities/major.json', null],
+        ['/data/villages/bg.json', 'BG'],
+    ] as const;
+    const fetched = tiers.map(([url, country]) => ({
+        url,
+        country,
+        promise: fetchJson<PlaceFile>(url),
+    }));
+    for (const { url, country, promise } of fetched) {
         try {
-            indexPlaceFile(await fetchJson<PlaceFile>(url), country ?? 'major');
+            await indexPlaceFile(await promise, country ?? 'major');
             if (country) loadedCountries.add(country);
             answer();
         } catch (error) {

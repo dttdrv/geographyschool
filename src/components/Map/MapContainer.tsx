@@ -46,6 +46,7 @@ const MapContainer = forwardRef<MapRef, MapContainerProps>((props, ref) => {
 
     useEffect(() => {
         const created = createMapController(container.current!, {
+            initialLang: latest.current.currentLang,
             onLoad: () => { setLoaded(true); latest.current.onReady(); },
             onMeasure: text => latest.current.onMeasure(text),
             onToolDone: () => latest.current.onToolDone(),

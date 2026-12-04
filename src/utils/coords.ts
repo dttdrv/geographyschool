@@ -9,6 +9,8 @@ export interface MapCoords {
 let listener: ((coords: MapCoords) => void) | null = null;
 let last: MapCoords | null = null;
 
+export const hasCoordsSubscriber = () => listener !== null;
+
 export const publishCoords = (coords: MapCoords) => {
     last = coords;
     listener?.(coords);
