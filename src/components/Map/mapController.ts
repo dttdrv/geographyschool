@@ -1,25 +1,30 @@
-import { Map as MapLibre, Marker, Popup, setWorkerUrl, type GeoJSONSource, type Source, type StyleSpecification, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
+import { Map as MapLibre, Marker, Popup, setMaxParallelImageRequests, setWorkerUrl, type GeoJSONSource, type Source, type StyleSpecification, type LngLat as MapLngLat, type Point } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import './maplibre-core.css';
 import type { Feature, FeatureCollection } from 'geojson';
-import { TOPO_MAPS, type MapLanguage, type MapStyleId } from './mapMeta';
+import { OMT_OVERVIEW_MAX_ZOOM, TOPO_MAPS, type MapLanguage, type MapStyleId } from './mapMeta';
 import {
     mapStyle, buildGraticule, textField, INK, FEATURE_LAYER_IDS,
     TOPO_OVERVIEW_LAYER_IDS, TOPO_RASTER_LAYERS, TOPO_RASTER_LAYER_IDS, TOPO_RELIEF_OPACITY, TOPO_HILLSHADE_EXAGGERATION,
     TERRAIN_SOURCE_ID, TERRAIN_EXAGGERATION, BUILDING_3D_LAYER_ID, BUILDING_3D_LAYER, BUILDING_3D_BEFORE, BUILDING_3D_STYLE,
-    BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID, IMAGERY_DETAIL,
+    BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE, RELIEF_SHADE_LAYER_ID, IMAGERY_DETAIL, IMAGERY_OVERVIEW,
     LABEL_LAYER_IDS, TOPO_SUPPRESSED_LABEL_IDS, ADMIN_LABEL_LAYER_ID, WATER_LABEL_IDS, BORDER_LAYER_IDS, SETTLEMENT_LABEL_IDS, SATELLITE_LAYERS,
     NATIONAL_TOPO_FROM
 } from './mapStyleDef';
 import { greatCircle, pathLengthKm, type LngLat } from '../../utils/geo';
 import { hasCoordsSubscriber, publishCoords } from '../../utils/coords';
-import { registerOmtProtocol, warmOmtRemote } from './omtProtocol';
+import { prefetchOmtTile, registerOmtProtocol, warmOmtRemote } from './omtProtocol';
+import { prefetchSatTile, registerSatProtocol, SAT_PROTOCOL } from './satProtocol';
+import { DEM_PROTOCOL, registerDemProtocol } from './demProtocol';
+import { flushZoomBurst, isZoomBurstActive, onWheelZoom, onZoomEnd, onZoomStart, onZoomTick } from './zoomBurst';
 import { installPrewarmedWorkerHandoff } from './prewarm';
 import type { createSatelliteBuildings } from './satelliteBuildings';
 import { setSearchView } from '../../utils/searchEngine';
 import type { Translation } from '../../utils/translations';
 
 setWorkerUrl(workerUrl);
+// 24 allows a full 24-tile desktop raster grid (satellite/topo) to fetch in one HTTP/2 wave instead of two
+setMaxParallelImageRequests(24);
 
 export type MapTool = 'marker' | 'measure-distance' | null;
 
@@ -37,6 +42,9 @@ export interface MapCallbacks {
 }
 
 const ISO_ALPHA3 = /^[A-Z]{3}$/;
+const OTM_TILE_URL = /^https:\/\/([abc])\.tile\.opentopomap\.org\/(\d+\/\d+\/\d+)\.png$/;
+const SAT_TILE_URL = /^https:\/\/((?:tiles\.maps\.eox\.at\/|server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/).+)$/;
+const DEM_TILE_URL = /^https:\/\/(tiles\.mapterhorn\.com\/.+)$/;
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const FADE_MS = 350;
 const POPUP_EXIT_MS = 180;
@@ -156,8 +164,11 @@ function styleForLanguage(lang: MapLanguage): StyleSpecification {
 export function createMapController(container: HTMLElement, callbacks: MapCallbacks) {
     installPrewarmedWorkerHandoff();
     registerOmtProtocol();
+    registerSatProtocol();
+    registerDemProtocol();
     let destroyed = false;
     const initialLang: MapLanguage = callbacks.initialLang ?? 'en';
+    let topoOtmReady = false;
     const map = new MapLibre({
         container,
         style: styleForLanguage(initialLang),
@@ -169,6 +180,21 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         // style is validated by tests/mapStyles.test.ts; skipping runtime schema checks speeds up boot
         validateStyle: import.meta.env.DEV,
         refreshExpiredTiles: false,
+        // overscale cleanly above each source's maxzoom so satellite/topographic can cap OMT vector zooms
+        zoomLevelsToOverscale: 18,
+        transformRequest: (url, resourceType) => {
+            if (resourceType === 'Tile') {
+                if (topoOtmReady) {
+                    const otm = OTM_TILE_URL.exec(url);
+                    if (otm) return { url: `topootm://${otm[1]}/${otm[2]}` };
+                }
+                const sat = SAT_TILE_URL.exec(url);
+                if (sat) return { url: `${SAT_PROTOCOL}://${sat[1]}` };
+                const dem = DEM_TILE_URL.exec(url);
+                if (dem) return { url: `${DEM_PROTOCOL}://${dem[1]}` };
+            }
+            return { url };
+        },
         // the 2D maps stay north-up and flat: turning and tilting are for the 3D terrain view only
         // (pitchWithRotate stays enabled in the handler so dragRotate.enable() also enables pitch in 3D)
         dragRotate: false,
@@ -229,14 +255,141 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             // raster topographic maps already draw native town, city, and peak labels
             setVisible(layer, labelsVisible && !(topographic && TOPO_SUPPRESSED_LABEL_IDS.has(layer)));
         }
-        setVisible(ADMIN_LABEL_LAYER_ID, labelsVisible);
+        setVisible(ADMIN_LABEL_LAYER_ID, labelsVisible && adminCountry !== null);
     };
+
+    let flyState: { dest: [number, number]; targetZoom: number; abort: AbortController; capped: boolean } | null = null;
+    let flyEpoch = 0;
+    let globeZoomCap: number | null = null;
+    let stepAbort: AbortController | null = null;
+
+    const omtCapForBasemap = () => (basemap === 'political' ? 14 : basemap === 'satellite' ? 12 : 10);
+
+    const syncOmtLod = () => {
+        const omt = map.getSource('omt') as (Source & { maxzoom?: number }) | undefined;
+        if (!omt) return;
+        const setMax = (z: number) => {
+            if (omt.maxzoom !== z) omt.maxzoom = z;
+        };
+        if (flyState?.capped) {
+            setMax(OMT_OVERVIEW_MAX_ZOOM);
+            return;
+        }
+        if (globeZoomCap !== null) {
+            setMax(globeZoomCap);
+            return;
+        }
+        const cap = omtCapForBasemap();
+        const currentZ = Math.round(map.getZoom());
+        // keep already-loaded higher-zoom tiles when switching away from political so basemap switches fetch 0 extra vector tiles
+        const nextMax = basemap === 'political'
+            ? 14
+            : Math.min(14, Math.max(cap, currentZ <= cap ? cap : Math.min(currentZ, omt.maxzoom ?? 14)));
+        setMax(nextMax);
+    };
+
+    const releaseTempCaps = (abortPrefetch: boolean) => {
+        let changed = false;
+        if (flyState) {
+            if (abortPrefetch) flyState.abort.abort();
+            if (flyState.capped) changed = true;
+            flyState = null;
+        }
+        if (globeZoomCap !== null) {
+            globeZoomCap = null;
+            changed = true;
+        }
+        if (changed) {
+            syncOmtLod();
+            map.triggerRepaint();
+        }
+    };
+
+    const viewportTilesAt = (center: [number, number], zoom: number, tileZ: number, tileSize: number, maxTiles = 16): [number, number][] => {
+        const n = 2 ** tileZ;
+        const scale = 2 ** (zoom - tileZ);
+        const tilePx = tileSize * scale;
+        const cx = ((center[0] + 180) / 360) * n;
+        const lat = Math.max(-85, Math.min(85, center[1]));
+        const cy = ((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2) * n;
+        const halfW = (Math.max(container.clientWidth, 320) / 2) / tilePx;
+        const halfH = (Math.max(container.clientHeight, 320) / 2) / tilePx;
+        const x0 = Math.floor(cx - halfW), x1 = Math.floor(cx + halfW);
+        const y0 = Math.max(0, Math.floor(cy - halfH)), y1 = Math.min(n - 1, Math.floor(cy + halfH));
+        const coords: { x: number; y: number; d: number }[] = [];
+        for (let tx = x0; tx <= x1; tx++) {
+            for (let ty = y0; ty <= y1; ty++) {
+                coords.push({ x: ((tx % n) + n) % n, y: ty, d: (tx + 0.5 - cx) ** 2 + (ty + 0.5 - cy) ** 2 });
+            }
+        }
+        coords.sort((a, b) => a.d - b.d);
+        return coords.slice(0, maxTiles).map(c => [c.x, c.y]);
+    };
+
+    const prefetchView = (center: [number, number], targetZoom: number, signal: AbortSignal) => {
+        const omtCap = omtCapForBasemap();
+        const targetZ = Math.min(omtCap, Math.max(0, Math.round(targetZoom)));
+        for (const [tx, ty] of viewportTilesAt(center, targetZoom, targetZ, 512, 16)) {
+            prefetchOmtTile(targetZ, tx, ty, signal);
+        }
+        if (basemap === 'satellite') {
+            const eoxZ = Math.min(13, Math.max(0, Math.round(targetZoom + 1)));
+            for (const [tx, ty] of viewportTilesAt(center, targetZoom, eoxZ, 256, 12)) {
+                prefetchSatTile(IMAGERY_OVERVIEW.replace('{z}', String(eoxZ)).replace('{y}', String(ty)).replace('{x}', String(tx)), signal);
+            }
+            if (targetZoom >= 11.5) {
+                const esriZ = Math.min(19, Math.round(targetZoom + 1));
+                for (const [tx, ty] of viewportTilesAt(center, targetZoom, esriZ, 256, 12)) {
+                    prefetchSatTile(IMAGERY_DETAIL.replace('{z}', String(esriZ)).replace('{y}', String(ty)).replace('{x}', String(tx)), signal);
+                }
+            }
+        }
+    };
+
+    const zoomByStep = (delta: 1 | -1) => {
+        const curZ = map.getZoom();
+        const nextZ = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), curZ + delta));
+        if (Math.round(nextZ) !== Math.round(curZ)) {
+            stepAbort?.abort();
+            stepAbort = new AbortController();
+            const c = map.getCenter();
+            // Start next-zoom tile downloads at t=0 of the 300 ms ease instead of waiting until zoom crosses .5
+            prefetchView([c.lng, c.lat], nextZ, stepAbort.signal);
+        }
+        if (delta > 0) map.zoomIn();
+        else map.zoomOut();
+    };
+
+    map.on('zoomstart', () => {
+        if (!flyState?.capped) onZoomStart(map.getZoom());
+    });
+    map.on('zoom', () => {
+        if (!flyState?.capped) onZoomTick(map.getZoom());
+    });
+    map.on('zoomend', () => onZoomEnd());
+    map.on('dragstart', () => releaseTempCaps(true));
+    map.on('wheel', () => {
+        onWheelZoom();
+        releaseTempCaps(true);
+    });
+    map.on('touchstart', () => releaseTempCaps(true));
 
     // the Overture buildings and pmtiles protocol join lazily the first time 3D is turned on
     let roofs: ReturnType<typeof createSatelliteBuildings> | null = null;
     let buildingsLoading: Promise<void> | null = null;
+    // Default MapLibre LOD is (9.314, 3). In pitched 3D views (60 deg), distant horizon tiles are
+    // heavily foreshortened and blended into horizon fog; tightening LOD cuts horizon tile downloads
+    // without reducing foreground detail. Restored to defaults when leaving 3D.
+    const syncTerrainLod = () => {
+        const [maxZL, ratio] = terrain3dActive ? [11.5, 2] : [9.314, 3];
+        for (const id of ['omt', 'dem', TERRAIN_SOURCE_ID, 'satellite', BUILDINGS_SOURCE_ID]) {
+            if (map.getSource(id)) map.setSourceTileLodParams(maxZL, ratio, id);
+        }
+    };
+
     const ensureBuildings = () => {
         if (map.getSource(BUILDINGS_SOURCE_ID)) {
+            syncTerrainLod();
             syncBuilding3DStyle();
             setVisible(BUILDING_3D_LAYER_ID, terrain3dActive);
             return;
@@ -249,6 +402,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             ensurePmtilesProtocol();
             map.addSource(BUILDINGS_SOURCE_ID, BUILDINGS_SOURCE);
             map.addLayer(BUILDING_3D_LAYER, BUILDING_3D_BEFORE);
+            syncTerrainLod();
             // on satellite each building takes the colour of the photo under it
             roofs = createSatelliteBuildings(map, { source: BUILDINGS_SOURCE_ID, layerIds: [BUILDING_3D_LAYER_ID], imageryTileUrl: IMAGERY_DETAIL, minZoom: 14 });
             syncBuilding3DStyle();
@@ -282,6 +436,7 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         const on = terrain3dRequested;
         if (on === terrain3dActive) return syncReliefShade();
         terrain3dActive = on;
+        syncTerrainLod();
         applySky();
         syncReliefShade();
         const epoch = ++terrainEpoch;
@@ -320,29 +475,56 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         const at = (cursor ? map.unproject(cursor) : map.getCenter()).wrap();
         publishCoords({ lat: at.lat, lng: at.lng, zoom: map.getZoom() });
     };
-    map.on('move', () => publish(false));
+    map.on('move', () => {
+        publish(false);
+        if (flyState?.capped) {
+            const c = map.getCenter();
+            const remKm = pathLengthKm([[c.lng, c.lat], flyState.dest]);
+            if (remKm < 25 || (remKm < 120 && map.getZoom() >= flyState.targetZoom - 0.55)) {
+                // Entering final approach right at target zoom: lift overview cap while keeping prefetches alive
+                flyState.capped = false;
+                syncOmtLod();
+            }
+        }
+        if (basemap === 'topographic') syncNationalTopoLayers();
+    });
     map.on('moveend', () => {
+        releaseTempCaps(false);
         publish(true);
         const center = map.getCenter();
         const zoom = map.getZoom();
         if (zoom >= 3.8) warmOmtRemote();
+        syncOmtLod();
         setSearchView(center.lat, center.lng, zoom);
+        if (basemap === 'topographic') syncNationalTopoLayers();
         publishTopoMaps();
     });
 
-    // ---------- the official topographic maps in view, for their credits ----------
-    // topoClip + topoMasks (~27 KB unmin) load lazily the first time topographic basemap is selected
+    // ---------- the official topographic maps in view, for their credits and viewport-scoped mounting ----------
+    // topoClip + topoMasks load lazily the first time topographic basemap is selected
     let topoCells: (readonly [string, number[][]])[] | null = null;
     let topoGridZoom = 7;
+    let topoFineZoom = 9;
+    let topoWarmMask: ((code: string) => void) | null = null;
+    let topoHasBorderInRange: ((code: string, x0: number, x1: number, y0: number, y1: number) => boolean) | null = null;
     let topoReady: Promise<void> | null = null;
+    const nationalOpacityByCode = new Map(
+        TOPO_RASTER_LAYERS.slice(1).map(([layer, opacity]) => [layer.slice(5).toUpperCase(), [layer, opacity] as const])
+    );
+    const activeNationalCodes = new Set<string>();
+
     const ensureTopoReady = (): Promise<void> => {
         topoReady ??= Promise.all([
             import('./topoClip'),
             import('./topoMasks')
-        ]).then(([{ registerTopoClip }, { TOPO_MASKS, TOPO_MASK_GRID_ZOOM }]) => {
+        ]).then(([{ registerTopoClip, warmTopoMask, hasTopoBorderInRange }, { TOPO_MASKS, TOPO_MASK_GRID_ZOOM, TOPO_MASK_FINE_ZOOM }]) => {
             if (destroyed) return;
             registerTopoClip();
+            topoOtmReady = true;
             topoGridZoom = TOPO_MASK_GRID_ZOOM;
+            topoFineZoom = TOPO_MASK_FINE_ZOOM;
+            topoWarmMask = warmTopoMask;
+            topoHasBorderInRange = hasTopoBorderInRange;
             topoCells = Object.keys(TOPO_MAPS).map(code => [code, TOPO_MASKS[code].grid.map(cell => cell.split('/').map(Number))] as const);
         }).catch(error => {
             topoReady = null;
@@ -350,14 +532,65 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         });
         return topoReady;
     };
+
+    const viewTileRange = (z: number, pad = 0): [number, number, number, number] => {
+        const view = map.getBounds(), n = 2 ** z;
+        const clamp = (v: number) => Math.max(0, Math.min(n - 1, v));
+        const tileX = (lng: number) => Math.floor((lng + 180) / 360 * n);
+        const tileY = (lat: number) => Math.floor((1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, lat)) * Math.PI / 180)) / Math.PI) / 2 * n);
+        return [
+            clamp(tileX(view.getWest()) - pad),
+            clamp(tileX(view.getEast()) + pad),
+            clamp(tileY(view.getNorth()) - pad),
+            clamp(tileY(view.getSouth()) + pad),
+        ];
+    };
+
+    // Only mount national topo layers whose z7 grid is near/in the viewport: prevents countries with
+    // global overseas bounds (FRA, NOR, USA, AUS) from creating dummy tiles and draw calls everywhere else.
+    const syncNationalTopoLayers = () => {
+        if (basemap !== 'topographic' || !topoCells) return;
+        const zoom = map.getZoom();
+        const want = new Set<string>();
+        if (zoom >= NATIONAL_TOPO_FROM - 1) {
+            const [x0, x1, y0, y1] = viewTileRange(topoGridZoom, 1);
+            for (const [code, cells] of topoCells) {
+                if (cells.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) want.add(code);
+            }
+        }
+        const [fx0, fx1, fy0, fy1] = want.size && zoom >= NATIONAL_TOPO_FROM - 0.5
+            ? viewTileRange(topoFineZoom, 0)
+            : [0, -1, 0, -1];
+        for (const code of activeNationalCodes) {
+            if (!want.has(code)) {
+                const entry = nationalOpacityByCode.get(code);
+                if (entry) {
+                    setVisible(entry[0], false);
+                    map.setPaintProperty(entry[0], 'raster-opacity', 0);
+                }
+                activeNationalCodes.delete(code);
+            }
+        }
+        for (const code of want) {
+            if (!activeNationalCodes.has(code)) {
+                const entry = nationalOpacityByCode.get(code);
+                if (entry) {
+                    setVisible(entry[0], true);
+                    map.setPaintProperty(entry[0], 'raster-opacity', entry[1]);
+                }
+                activeNationalCodes.add(code);
+            }
+            if (fx0 <= fx1 && !isZoomBurstActive() && topoHasBorderInRange?.(code, fx0, fx1, fy0, fy1)) {
+                topoWarmMask?.(code);
+            }
+        }
+    };
+
     let topoInView = '';
     const publishTopoMaps = () => {
         const codes: string[] = [];
         if (basemap === 'topographic' && topoCells && map.getZoom() >= NATIONAL_TOPO_FROM) {
-            const view = map.getBounds(), n = 2 ** topoGridZoom;
-            const tileX = (lng: number) => Math.floor((lng + 180) / 360 * n);
-            const tileY = (lat: number) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
-            const [x0, x1, y0, y1] = [tileX(view.getWest()), tileX(view.getEast()), tileY(view.getNorth()), tileY(view.getSouth())];
+            const [x0, x1, y0, y1] = viewTileRange(topoGridZoom, 0);
             for (const [code, cells] of topoCells) {
                 if (cells.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) codes.push(code);
             }
@@ -414,6 +647,10 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             rulerLabel.classList.remove('is-final');
             rulerMarker.remove();
         }
+        const visible = features.length > 0;
+        setVisible('ruler-casing', visible);
+        setVisible('ruler-line', visible);
+        setVisible('ruler-point', visible);
         map.getSource<GeoJSONSource>('ruler')?.setData({ type: 'FeatureCollection', features });
     };
     const resetRuler = () => {
@@ -559,17 +796,22 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         callbacks.onLoad();
         publish(true);
         map.easeTo({ zoom: 3.5, duration: 2400, easing: t => 1 - (1 - t) ** 4 });
+        // once the intro settles, pre-resolve OpenFreeMap TileJSON + TLS so the first zoom past z4 has no serial stall
+        map.once('idle', () => {
+            if (!destroyed) warmOmtRemote();
+        });
     });
 
     return {
         setTool,
-        zoomIn: () => map.zoomIn(),
-        zoomOut: () => map.zoomOut(),
+        zoomIn: () => zoomByStep(1),
+        zoomOut: () => zoomByStep(-1),
 
         clearMeasurement: () => setTool(null),
 
         setBasemap(id: MapStyleId) {
             if (id === basemap) return;
+            releaseTempCaps(false);
             const prev = basemap;
             basemap = id;
             publishTopoMaps();
@@ -579,8 +821,10 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             syncTerrain3D();
             syncBuilding3DStyle();
             syncLabels();
+            syncOmtLod();
             // stop topographic raster requests immediately when leaving topographic
             if (prev === 'topographic' && !topographic) {
+                activeNationalCodes.clear();
                 TOPO_RASTER_LAYER_IDS.forEach(layer => {
                     setVisible(layer, false);
                     map.setPaintProperty(layer, 'raster-opacity', 0);
@@ -593,18 +837,25 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
                 FEATURE_LAYER_IDS.forEach(layer => setVisible(layer, true));
                 if (topographic) {
                     TOPO_OVERVIEW_LAYER_IDS.forEach(layer => setVisible(layer, true));
-                    // worldwide OpenTopoMap does not need topoclip://; national clipped sheets join once topoClip loads
-                    const [otm, ...national] = TOPO_RASTER_LAYERS;
-                    setVisible(otm[0], true);
-                    map.setPaintProperty(otm[0], 'raster-opacity', otm[1]);
-                    void ensureTopoReady().then(() => {
-                        if (destroyed || basemap !== 'topographic') return;
-                        national.forEach(([layer, opacity]) => {
-                            setVisible(layer, true);
-                            map.setPaintProperty(layer, 'raster-opacity', opacity);
-                        });
+                    const [otm] = TOPO_RASTER_LAYERS;
+                    const showOtm = () => {
+                        setVisible(otm[0], true);
+                        map.setPaintProperty(otm[0], 'raster-opacity', otm[1]);
+                    };
+                    // below national topo zoom, OpenTopoMap shows immediately; at z9+, wait for topoClip/topoMasks
+                    // (~8 KB brotli) so occluded OpenTopoMap tiles are skipped and only in-view national maps mount
+                    if (topoOtmReady || map.getZoom() < NATIONAL_TOPO_FROM) showOtm();
+                    if (topoCells) {
+                        syncNationalTopoLayers();
                         publishTopoMaps();
-                    });
+                    } else {
+                        void ensureTopoReady().then(() => {
+                            if (destroyed || basemap !== 'topographic') return;
+                            showOtm();
+                            syncNationalTopoLayers();
+                            publishTopoMaps();
+                        });
+                    }
                 }
             }
             if (satellite || prev === 'satellite') {
@@ -677,6 +928,10 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             const valid = code && ISO_ALPHA3.test(code) ? code : null;
             if (valid === adminCountry) return;
             adminCountry = valid;
+            const visible = valid !== null;
+            setVisible('admin-fill', visible);
+            setVisible('admin-line', visible);
+            setVisible(ADMIN_LABEL_LAYER_ID, visible && labelsVisible);
             map.getSource<GeoJSONSource>('admin')?.setData(valid ? `/data/admin1/${valid}.json` : EMPTY);
         },
 
@@ -698,6 +953,9 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
         setGlobe(on: boolean) {
             if (on === globe) return;
             globe = on;
+            const willZoomOut = on && map.getZoom() > 2.4;
+            globeZoomCap = willZoomOut ? 2 : null;
+            syncOmtLod();
             map.setProjection({ type: on ? 'globe' : 'mercator' });
             applySky();
             container.classList.toggle('is-globe', on);
@@ -709,16 +967,45 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
             }
             driftStars();
             // step back far enough to see that the shape changed
-            if (on && map.getZoom() > 2.4) map.easeTo({ zoom: 2.4, duration: 1400, easing: t => 1 - (1 - t) ** 4 });
+            if (willZoomOut) map.easeTo({ zoom: 2.4, duration: 1400, easing: t => 1 - (1 - t) ** 4 });
         },
 
         flyTo(center: [number, number], zoom: number, bbox?: [number, number, number, number], name?: string) {
+            releaseTempCaps(true);
+            flushZoomBurst();
             if (bbox) {
+                const fitted = map.cameraForBounds(bbox, { padding: 50 });
+                if (fitted?.center && fitted.zoom !== undefined) {
+                    const fc = fitted.center;
+                    const c: [number, number] = Array.isArray(fc) ? [fc[0], fc[1]] : ['lng' in fc ? fc.lng : fc.lon, fc.lat];
+                    stepAbort?.abort();
+                    stepAbort = new AbortController();
+                    prefetchView(c, fitted.zoom, stepAbort.signal);
+                }
                 map.fitBounds(bbox, { padding: 50 });
                 return;
             }
+            const epoch = ++flyEpoch;
+            const cur = map.getCenter();
+            const distKm = pathLengthKm([[cur.lng, cur.lat], center]);
+            if (distKm > 150) {
+                const abort = new AbortController();
+                const omtCap = omtCapForBasemap();
+                const targetZ = Math.min(omtCap, Math.max(0, Math.round(zoom)));
+                // Start downloading the exact destination tiles at t=0 so they are already cached when landing
+                prefetchView(center, zoom, abort.signal);
+                // Warm destination z2 & z3 local overview tiles so the high-altitude arc never flashes blank
+                for (const oz of [2, 3]) {
+                    for (const [tx, ty] of viewportTilesAt(center, oz, oz, 512, 4)) {
+                        prefetchOmtTile(oz, tx, ty, abort.signal);
+                    }
+                }
+                flyState = { dest: center, targetZoom: zoom, abort, capped: targetZ > OMT_OVERVIEW_MAX_ZOOM };
+                syncOmtLod();
+            }
             map.flyTo({ center, zoom, speed: 1.4, curve: 1.5 });
             map.once('moveend', () => {
+                if (flyEpoch !== epoch || destroyed) return;
                 pulseAt(center);
                 if (!name) return;
                 // the search data and the map label can disagree by a few hundred metres: settle on the label
@@ -759,6 +1046,9 @@ export function createMapController(container: HTMLElement, callbacks: MapCallba
 
         destroy() {
             destroyed = true;
+            stepAbort?.abort();
+            releaseTempCaps(true);
+            flushZoomBurst();
             roofs?.destroy();
             cancelAnimationFrame(frame);
             rulerMarker.remove();

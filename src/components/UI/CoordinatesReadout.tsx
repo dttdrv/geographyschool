@@ -29,14 +29,34 @@ const CoordinatesReadout = ({ onDark }: { onDark: boolean }) => {
     const bar = useRef<HTMLDivElement>(null);
     const label = useRef<HTMLDivElement>(null);
 
-    useEffect(() => subscribeCoords(coords => {
-        if (!root.current || !text.current || !bar.current || !label.current) return;
-        const scale = scaleFor(coords);
-        text.current.textContent = `${degrees(coords.lat, 'N', 'S')}   ${degrees(coords.lng, 'E', 'W')}`;
-        bar.current.style.width = `${scale.width}px`;
-        label.current.textContent = scale.label;
-        root.current.dataset.ready = '';
-    }), []);
+    useEffect(() => {
+        let lastCoords = '';
+        let lastLabel = '';
+        let lastWidth = -1;
+        let ready = false;
+        return subscribeCoords(coords => {
+            if (!root.current || !text.current || !bar.current || !label.current) return;
+            const coordsStr = `${degrees(coords.lat, 'N', 'S')}   ${degrees(coords.lng, 'E', 'W')}`;
+            if (coordsStr !== lastCoords) {
+                lastCoords = coordsStr;
+                text.current.textContent = coordsStr;
+            }
+            const scale = scaleFor(coords);
+            const widthPx = Math.round(scale.width * 2) / 2;
+            if (widthPx !== lastWidth) {
+                lastWidth = widthPx;
+                bar.current.style.width = `${widthPx}px`;
+            }
+            if (scale.label !== lastLabel) {
+                lastLabel = scale.label;
+                label.current.textContent = scale.label;
+            }
+            if (!ready) {
+                ready = true;
+                root.current.dataset.ready = '';
+            }
+        });
+    }, []);
 
     return (
         <div ref={root} className={`coordinates-readout ${onDark ? 'on-dark' : ''}`}>

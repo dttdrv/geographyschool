@@ -10,7 +10,7 @@ import { TOPO_BOUNDS } from './topoBounds.ts';
 const GLYPHS = '/fonts/glyphs/{fontstack}/{range}.pbf';
 // a cloud-free 2024 Sentinel-2 mosaic: even colour from space down to towns (10 m pixels, so it ends at zoom 13);
 // CC BY-NC-SA 4.0, which allows a non-commercial educational site with the credit above
-const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
+export const IMAGERY_OVERVIEW = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
 // aerial photos for streets and buildings
 // blankTile=false: where Esri has no photo at a zoom it answers 404 instead of a grey "Map data not yet available"
 // tile, so the map keeps drawing the coarser photo above it
@@ -95,7 +95,7 @@ const topoRasterLayer = (id: string, minzoom: number, maxzoom?: number): LayerSp
     paint: {
         'raster-opacity': 0,
         'raster-opacity-transition': { duration: 600, delay: 0 },
-        'raster-fade-duration': 200
+        'raster-fade-duration': 80
     }
 });
 
@@ -320,6 +320,7 @@ const adminLabelLayer: LayerSpecification = /*#__PURE__*/ (() => ({
     // one name per region, at the point scripts/buildAdmin1.mjs puts inside it (not one per island)
     filter: ['==', ['geometry-type'], 'Point'],
     layout: {
+        visibility: 'none',
         'text-field': ['get', 'shapeName'],
         'text-font': ['Noto Sans Bold'],
         'text-size': zoomed(4, 9.5, 7, 11.5, 10, 13),
@@ -394,10 +395,10 @@ export const mapStyle: StyleSpecification = /*#__PURE__*/ (() => ({
         // each drawn only over the zooms where it shows
         // the overview stays under the aerial photos at every zoom (enlarged from its zoom 13): it shows while they load,
         // and wherever Esri has no photo at that zoom
-        { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
-        { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 200 } },
-        { id: 'admin-fill', type: 'fill', source: 'admin', paint: { 'fill-color': ADMIN_RED, 'fill-opacity': 0.06 } },
-        { id: 'admin-line', type: 'line', source: 'admin', paint: { 'line-color': ADMIN_RED, 'line-width': 1.6, 'line-dasharray': [2, 2] } },
+        { id: 'satellite-overview', type: 'raster', source: 'satellite-overview', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 80 } },
+        { id: 'satellite', type: 'raster', source: 'satellite', minzoom: DETAIL_FROM, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 600, delay: 0 }, 'raster-fade-duration': 80 } },
+        { id: 'admin-fill', type: 'fill', source: 'admin', layout: { visibility: 'none' }, paint: { 'fill-color': ADMIN_RED, 'fill-opacity': 0.06 } },
+        { id: 'admin-line', type: 'line', source: 'admin', layout: { visibility: 'none' }, paint: { 'line-color': ADMIN_RED, 'line-width': 1.6, 'line-dasharray': [2, 2] } },
         boundary('border-state', is('admin_level', 4), {
             minzoom: 4,
             paint: { 'line-color': INK.political.border, 'line-width': zoomed(4, 0.6, 8, 1.2, 12, 1.8), 'line-opacity': 0.55, 'line-dasharray': [4, 2] }
@@ -415,8 +416,8 @@ export const mapStyle: StyleSpecification = /*#__PURE__*/ (() => ({
         ...labelLayers,
         adminLabelLayer,
         // a white casing keeps the line readable on both basemaps; the distance is a marker, see mapController
-        { id: 'ruler-casing', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 6.5, 'line-opacity': 0.9 } },
-        { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2563eb', 'line-width': 3 } },
-        { id: 'ruler-point', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-width': 3.5, 'circle-stroke-color': '#2563eb' } }
+        { id: 'ruler-casing', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 6.5, 'line-opacity': 0.9 } },
+        { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'], layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2563eb', 'line-width': 3 } },
+        { id: 'ruler-point', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'], layout: { visibility: 'none' }, paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-width': 3.5, 'circle-stroke-color': '#2563eb' } }
     ]
 }))();

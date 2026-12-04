@@ -1,11 +1,12 @@
 import type { Map as MapLibre, MapGeoJSONFeature } from 'maplibre-gl';
+import { getCachedSatTile } from './satProtocol';
 
 export interface SatelliteBuildingsOptions {
     /** Vector source ID containing extruded buildings (must have numeric or promoted feature IDs). */
     source: string;
     /** Rendered fill-extrusion layer IDs to sample (e.g. ['building-3d'] or ['building-3d', 'building-part-3d']). */
     layerIds: readonly string[];
-    /** CORS-enabled XYZ/WMTS imagery template with {z}, {y}, {x} placeholders (reads from browser HTTP cache). */
+    /** CORS-enabled XYZ/WMTS imagery template with {z}, {y}, {x} placeholders (reuses satProtocol cache). */
     imageryTileUrl: string;
     /** Minimum map zoom at which roof sampling runs (default 13). */
     minZoom?: number;
@@ -20,8 +21,10 @@ interface SampleTarget {
 
 const MAX_SAMPLED_CACHE = 25_000;
 const MAX_TILE_CACHE = 32;
-const MAX_TILES_PER_PASS = 16;
-const SOURCE_MAXZOOM = 19;
+const MAX_TILES_PER_PASS = 12;
+// 1 pixel at z15 is ~3.5m (3x3 roof average = ~10m) and matches pitched 3D LOD tiles already loaded by MapLibre
+const MAX_SAMPLE_ZOOM = 16;
+const FEATURES_PER_SLICE = 80;
 
 const lngLatToTilePixel = (lng: number, lat: number, z: number): { tx: number; ty: number; px: number; py: number } => {
     const n = 2 ** z;
@@ -90,11 +93,16 @@ const sampleRoofHex = (pixels: Uint8ClampedArray, px: number, py: number): strin
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 };
 
+const yieldFrame = () => new Promise<void>(resolve => {
+    setTimeout(resolve, 0);
+});
+
 /**
  * Self-contained satellite-matched roof colorer for extruded 3D buildings.
- * On `idle` (zero per-frame work), samples the live satellite imagery tile from the browser HTTP cache
- * at each visible building's footprint centroid and writes `feature-state.satColor` so MapLibre's native
- * `fill-extrusion` keeps full 3D terrain draping, depth occlusion, and directional shading.
+ * On `idle` (zero per-frame work), samples the live satellite imagery tile from satProtocol's in-memory
+ * cache (or HTTP cache fallback) at each visible building's footprint centroid and writes `feature-state.satColor`
+ * in short non-blocking slices so MapLibre's native `fill-extrusion` keeps full 3D terrain draping, depth
+ * occlusion, and directional shading without causing main-thread long tasks.
  */
 export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildingsOptions) {
     const { source, layerIds, imageryTileUrl, minZoom = 13 } = options;
@@ -119,8 +127,12 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
             .replace('{y}', String(ty))
             .replace('{x}', String(tx));
 
-        const promise = fetch(url, { mode: 'cors', cache: 'force-cache' })
-            .then(res => (res.ok ? res.blob() : null))
+        const cachedBuf = getCachedSatTile(url);
+        const blobPromise = cachedBuf
+            ? Promise.resolve(new Blob([cachedBuf]))
+            : fetch(url, { mode: 'cors', cache: 'force-cache' }).then(res => (res.ok ? res.blob() : null));
+
+        const promise = blobPromise
             .then(blob => (blob ? createImageBitmap(blob) : null))
             .then(bitmap => {
                 if (!bitmap || !ctx) return null;
@@ -143,7 +155,7 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
     };
 
     const sampleVisible = async () => {
-        if (!active || !ctx || map.getZoom() < minZoom) return;
+        if (!active || !ctx || map.isMoving() || map.getZoom() < minZoom) return;
         const myEpoch = ++epoch;
         const visibleLayers = layerIds.filter(
             id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none'
@@ -154,9 +166,10 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
         if (!features.length) return;
 
         if (sampled.size > MAX_SAMPLED_CACHE) sampled.clear();
-        // the zoom MapLibre loads 256px imagery tiles at (rounded, one level above the 512px map zoom): those tiles are
-        // in the HTTP cache, so sampling downloads nothing more
-        const sampleZoom = Math.min(SOURCE_MAXZOOM, Math.round(map.getZoom() + 1));
+        // On pitched 3D views MapLibre's LOD loads ~0.5-1 zoom coarser than flat zoom+1: matching the
+        // loaded tile zoom hits satProtocol's in-memory cache instead of downloading dozens of z16+ tiles.
+        const pitchOffset = map.getPitch() > 25 ? 0.5 : 0;
+        const sampleZoom = Math.min(MAX_SAMPLE_ZOOM, Math.max(minZoom, Math.round(map.getZoom() + 1 - pitchOffset)));
         const byTile = new Map<string, { z: number; tx: number; ty: number; targets: SampleTarget[] }>();
         let deferred = false;
 
@@ -186,7 +199,12 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
             Array.from(byTile.values()).map(async ({ z, tx, ty, targets }) => {
                 const pixels = await loadTilePixels(z, tx, ty);
                 if (!pixels || !active || myEpoch !== epoch) return;
-                for (const t of targets) {
+                for (let i = 0; i < targets.length; i++) {
+                    if (i > 0 && i % FEATURES_PER_SLICE === 0) {
+                        await yieldFrame();
+                        if (!active || myEpoch !== epoch) return;
+                    }
+                    const t = targets[i];
                     const hex = sampleRoofHex(pixels, t.px, t.py);
                     map.setFeatureState(
                         { source, sourceLayer: t.sourceLayer, id: t.id },
@@ -196,14 +214,20 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
                 }
             })
         );
-        // buildings past this pass's tile budget get the next pass at once, not at the map's next idle
-        if (deferred && active && myEpoch === epoch) void sampleVisible();
+        if (deferred && active && myEpoch === epoch) {
+            await yieldFrame();
+            if (active && myEpoch === epoch) void sampleVisible();
+        }
     };
 
     const onIdle = () => {
         void sampleVisible();
     };
+    const onMoveStart = () => {
+        epoch++;
+    };
     map.on('idle', onIdle);
+    map.on('movestart', onMoveStart);
 
     return {
         setEnabled(on: boolean) {
@@ -216,6 +240,7 @@ export function createSatelliteBuildings(map: MapLibre, options: SatelliteBuildi
             active = false;
             epoch++;
             map.off('idle', onIdle);
+            map.off('movestart', onMoveStart);
             tilePixels.clear();
             sampled.clear();
         }
