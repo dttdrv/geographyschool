@@ -36,9 +36,6 @@
 
 .top-bar-glass {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
     background: var(--glass-bg);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);

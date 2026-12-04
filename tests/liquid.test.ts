@@ -104,3 +104,23 @@ test('a rounded rectangle\'s corners are quarter circles of its radius, for any 
         assert.ok(d.startsWith(`M${10 + r},20`), `start ${d.slice(0, 12)} at r=${r}`);
     }
 });
+
+test('an inset outline is the outline moved in: pills shrink exactly, the neck meets the smaller end circles tangentially', () => {
+    const inset = 1;
+    const pill = { x0: 10, x1: 300, top: 0, height: 200, grow: 0 };
+    assert.equal(liquidPath(pill, null, inset), roundRectPath(10 + inset, inset, 290 - 2 * inset, 200 - 2 * inset, R - inset));
+    for (const between of [ROW - 10, ROW, ROW + NECK_REACH / 2]) {
+        const [ca, cb] = [100, 100 + between];
+        const neck = neckPath(ca, cb, 0, NECK_REACH, inset);
+        const [mx, my, ax, ay] = /M([\d.-]+),([\d.-]+)Q([\d.-]+),([\d.-]+)/.exec(neck)!.slice(1).map(Number).map((v, i, all) => i < 2 ? all[i + 2] : all[i - 2]);
+        // the curve leaves the left end circle on the smaller radius, along its tangent
+        near(Math.hypot(ax - ca, ay - R), R - inset, 0.01);
+        near((ax - ca) * (mx - ax) + (ay - R) * (my - ay), 0, 0.05 * R);
+        // the waist moves in by the inset
+        const [, outerY] = /Q[\d.-]+,([\d.-]+)/.exec(neckPath(ca, cb))!;
+        near(my, Number(outerY) + inset, 0.01);
+    }
+    // the inset joined outline is the inset parts
+    const a = { x0: 0, x1: 200, top: 0, height: ROW, grow: 2 }, b = { x0: 230, x1: 278, top: 0, height: ROW, grow: 0 };
+    assert.equal(liquidPath(a, b, inset), liquidPath({ ...a, grow: 2 - inset }, null) + liquidPath({ ...b, grow: -inset }, null) + neckPath(200 - R, 230 + R, 0, NECK_REACH, inset));
+});

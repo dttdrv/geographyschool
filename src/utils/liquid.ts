@@ -30,15 +30,15 @@ export function pillPath({ x0, x1, top: y0, height, grow }: Pill): string {
     return roundRectPath(left, y0 - grow, right - left, height + 2 * grow, R + grow);
 }
 
-/** the point where a line from `from` touches the circle (centre, radius R), on the side nearer the top */
-export function tangentPoint(centre: Point, from: Point): Point {
+/** the point where a line from `from` touches the circle (centre, radius r), on the side nearer the top */
+export function tangentPoint(centre: Point, from: Point, r = R): Point {
     const dx = from[0] - centre[0], dy = from[1] - centre[1];
     const distance = Math.hypot(dx, dy);
-    if (distance <= R) return from;
+    if (distance <= r) return from;
     const base = Math.atan2(dy, dx);
-    const spread = Math.acos(R / distance);
-    const p1: Point = [centre[0] + R * Math.cos(base + spread), centre[1] + R * Math.sin(base + spread)];
-    const p2: Point = [centre[0] + R * Math.cos(base - spread), centre[1] + R * Math.sin(base - spread)];
+    const spread = Math.acos(r / distance);
+    const p1: Point = [centre[0] + r * Math.cos(base + spread), centre[1] + r * Math.sin(base + spread)];
+    const p2: Point = [centre[0] + r * Math.cos(base - spread), centre[1] + r * Math.sin(base - spread)];
     return p1[1] < p2[1] ? p1 : p2;
 }
 
@@ -46,27 +46,30 @@ export function tangentPoint(centre: Point, from: Point): Point {
  * The bridge between a left pill's right end (circle centred at x = ca) and a right pill's left end
  * (x = cb). Its waist is full height while the ends touch or overlap, thins as they part, and is gone
  * at NECK_REACH apart. The curves meet the circles at tangent points, so the outline has no corners.
+ * `inset` moves the neck in, to join pills shrunk by as much.
  */
-export function neckPath(ca: number, cb: number, top = 0, reach = NECK_REACH): string {
+export function neckPath(ca: number, cb: number, top = 0, reach = NECK_REACH, inset = 0): string {
     const between = cb - ca;
     if (between <= 1 || between >= ROW + reach) return '';
     // how far the waist reaches from the middle line towards the top (R = flush with the pills' tops)
-    const waist = between <= ROW ? R : R * (1 - (between - ROW) / reach) ** 1.5;
+    const waist = (between <= ROW ? R : R * (1 - (between - ROW) / reach) ** 1.5) - inset;
+    if (waist <= 0) return '';
     const mid: Point = [(ca + cb) / 2, top + R - waist];
-    const a = tangentPoint([ca, top + R], mid);
-    const b = tangentPoint([cb, top + R], mid);
+    const a = tangentPoint([ca, top + R], mid, R - inset);
+    const b = tangentPoint([cb, top + R], mid, R - inset);
     const below = ([x, y]: Point): Point => [x, 2 * (top + R) - y];
     return `M${pt(a)}Q${pt(mid)} ${pt(b)}L${pt(below(b))}Q${pt(below(mid))} ${pt(below(a))}Z`;
 }
 
-/** the outline of one pill, or of two that may be flowing into each other (a left of b) */
-export function liquidPath(a: Pill, b: Pill | null): string {
-    if (!b) return pillPath(a);
+/** the outline of one pill, or of two that may be flowing into each other (a left of b), moved in by `inset` */
+export function liquidPath(a: Pill, b: Pill | null, inset = 0): string {
+    const shrunk = (p: Pill) => pillPath({ ...p, grow: p.grow - inset });
+    if (!b) return shrunk(a);
     // the neck only joins the row; a pill grown into a panel has absorbed the other
     const neck = a.height <= ROW + 0.5 && b.height <= ROW + 0.5 && a.x1 - a.x0 >= ROW && b.x1 - b.x0 >= ROW
-        ? neckPath(a.x1 - R, b.x0 + R, a.top)
+        ? neckPath(a.x1 - R, b.x0 + R, a.top, NECK_REACH, inset)
         : '';
-    return pillPath(a) + pillPath(b) + neck;
+    return shrunk(a) + shrunk(b) + neck;
 }
 
 /**

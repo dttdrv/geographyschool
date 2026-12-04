@@ -16,6 +16,10 @@ const GAP = 12;
 const SEARCH_CLOSED = 248;
 /** how much a pressed shape swells on every side */
 const PRESS_GROW = 3;
+/** room the glass and rim keep around the bar, for the swell */
+const ROOM = PRESS_GROW;
+/** the lit rim's width, inside the outline */
+const RIM = 1;
 
 interface Layout { a0: number; a1: number; b0: number; b1: number }
 
@@ -72,9 +76,15 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
     useSpringTo(b1, target.b1);
     useSpringTo(height, ROW + (searchOpen ? bodyHeight : 0));
 
-    const outline = useTransform([a0, a1, b0, b1, height, growA, growB], ([x0, x1, y0, y1, h, ga, gb]: number[]) =>
-        liquidPath({ x0, x1, top: 0, height: h, grow: ga }, { x0: y0, x1: y1, top: 0, height: ROW, grow: gb }));
-    const clip = useTransform(outline, d => `path('${d}')`);
+    const parts = [a0, a1, b0, b1, height, growA, growB];
+    // `at`: where the bar's top left corner is in the drawing
+    const shape = (inset: number, at: number) => ([x0, x1, y0, y1, h, ga, gb]: number[]) =>
+        liquidPath({ x0: x0 + at, x1: x1 + at, top: at, height: h, grow: ga }, { x0: y0 + at, x1: y1 + at, top: at, height: ROW, grow: gb }, inset);
+    const outline = useTransform(parts, shape(0, 0));
+    const inner = useTransform(parts, shape(RIM, 0));
+    // the glass is a box around the bar with room for the swell, clipped to the outline drawn inside it
+    const clip = useTransform(parts, (values: number[]) => `path('${shape(0, ROOM)(values)}')`);
+    const roomy = useTransform(height, h => h + 2 * ROOM);
     const searchWidth = useTransform([a0, a1], ([x0, x1]: number[]) => x1 - x0);
     const langWidth = useTransform([b0, b1], ([x0, x1]: number[]) => x1 - x0);
 
@@ -100,16 +110,17 @@ const TopBar = ({ translations, language, onLangChange, onSelect, phoneWidth, cl
             <svg className="top-bar-shadow" width={width} height={ROW} aria-hidden="true">
                 <motion.path d={outline} />
             </svg>
-            <motion.div className={`top-bar-glass ${searchOpen ? 'is-open' : ''}`} style={{ clipPath: clip, height }} />
-            {/* the lit rim follows only the outside of the joined shape: the filled outline minus itself shrunk by a pixel */}
+            <motion.div className={`top-bar-glass ${searchOpen ? 'is-open' : ''}`} style={{ clipPath: clip, top: -ROOM, left: -ROOM, width: width + 2 * ROOM, height: roomy }} />
+            {/* the lit rim follows only the outside of the joined shape, not where its parts overlap: the outline
+                moved in by the rim's width, stroked twice as wide and filled over, leaves the stroke's outer half,
+                which is the band just inside the outline (an SVG filter did this, and Chrome kept showing it stale) */}
             <svg className="top-bar-edge" width={width} height={ROW} aria-hidden="true">
                 <defs>
-                    <filter id="top-bar-rim" x="-5%" y="-5%" width="110%" height="110%">
-                        <feMorphology in="SourceAlpha" operator="erode" radius="1" result="inside" />
-                        <feComposite in="SourceGraphic" in2="inside" operator="out" />
-                    </filter>
+                    <mask id="top-bar-rim">
+                        <motion.path d={inner} fill="black" stroke="white" strokeWidth={2 * RIM} paintOrder="stroke" />
+                    </mask>
                 </defs>
-                <motion.path d={outline} filter="url(#top-bar-rim)" />
+                <motion.rect x={-ROOM} y={-ROOM} width={width + 2 * ROOM} height={roomy} mask="url(#top-bar-rim)" />
             </svg>
 
             <motion.div
